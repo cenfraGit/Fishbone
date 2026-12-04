@@ -1,7 +1,7 @@
 using HalconDotNet;
 using System.Collections;
 
-namespace Fishbone.Plugins.Halcon24111;
+namespace Fishbone.Plugins.Halcon;
 
 internal static class HalconConverters
 {

@@ -1,6 +1,6 @@
 using System.Runtime.InteropServices;
 
-namespace Fishbone.Plugins.Halcon24111.Tests;
+namespace Fishbone.Plugins.Halcon.Tests;
 
 /// <summary>
 /// <see cref="HalconImageConversion"/> turns the planes HALCON hands out into one interleaved image.

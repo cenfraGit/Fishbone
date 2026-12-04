@@ -1,7 +1,7 @@
 using System.Runtime.InteropServices;
 using Fishbone.Debugging;
 
-namespace Fishbone.Plugins.Halcon24111;
+namespace Fishbone.Plugins.Halcon;
 
 /// <summary>
 /// Turns the channel planes HALCON hands out (from get_image_pointer1 and get_image_pointer3) into

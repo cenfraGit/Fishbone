@@ -1,6 +1,6 @@
 using HalconDotNet;
 
-namespace Fishbone.Plugins.Halcon24111.Tests;
+namespace Fishbone.Plugins.Halcon.Tests;
 
 /// <summary>
 /// <see cref="HalconVisualizer"/> shows images as pixels, and regions and XLD contours as shapes

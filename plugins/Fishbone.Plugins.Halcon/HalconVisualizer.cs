@@ -1,7 +1,7 @@
 using Fishbone.Debugging;
 using HalconDotNet;
 
-namespace Fishbone.Plugins.Halcon24111;
+namespace Fishbone.Plugins.Halcon;
 
 /// <summary>
 /// Shows a HALCON object in the debugger. Images, regions and XLD contours all reach scripts as

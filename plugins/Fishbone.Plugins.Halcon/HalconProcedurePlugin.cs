@@ -1,7 +1,7 @@
 using Fishbone.Interpreter;
 using HalconDotNet;
 
-namespace Fishbone.Plugins.Halcon24111;
+namespace Fishbone.Plugins.Halcon;
 
 /// <summary>
 /// Discovers hdevelop procedures in one or more directories and exposes them to fishbone as

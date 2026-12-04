@@ -1,6 +1,6 @@
 using HalconDotNet;
 
-namespace Fishbone.Plugins.Halcon24111.Tests;
+namespace Fishbone.Plugins.Halcon.Tests;
 
 /// <summary><see cref="HalconOperatorPlugin"/> registers every HALCON operator under its HDevelop name.</summary>
 public class HalconOperatorPluginTests

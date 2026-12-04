@@ -1,6 +1,6 @@
-# Fishbone.Plugins.Halcon24111
+# Fishbone.Plugins.Halcon
 
-Calls MVTec HALCON 24.11 from Fishbone scripts. It needs HALCON installed.
+Calls MVTec HALCON from Fishbone scripts. It needs HALCON installed, 24.11 or later: the host application chooses the version by the `MVTec.HalconDotNet` package it references, and the operators available are the ones that version has. It has been run against 24.11 and 26.11.
 
 - `HalconOperatorPlugin` registers every HALCON operator under its HDevelop name, like `read_image` or `affine_trans_point_2d`.
 - `HalconProcedurePlugin` registers the HDevelop procedures (`.hdvp`) in one or more folders. Registering again doesn't re-read them, so call `HalconProcedurePlugin.Reload(folders)` after the files change.

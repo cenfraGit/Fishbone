@@ -1,6 +1,6 @@
 using HalconDotNet;
 
-namespace Fishbone.Plugins.Halcon24111.Tests;
+namespace Fishbone.Plugins.Halcon.Tests;
 
 /// <summary>The shipped <c>halcon_images.fb</c> sample, run for real against HALCON's example images.</summary>
 public class HalconImagesSampleTests

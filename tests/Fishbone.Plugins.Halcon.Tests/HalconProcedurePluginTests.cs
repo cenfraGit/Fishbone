@@ -1,6 +1,6 @@
 using HalconDotNet;
 
-namespace Fishbone.Plugins.Halcon24111.Tests;
+namespace Fishbone.Plugins.Halcon.Tests;
 
 /// <summary>A test that needs HALCON itself, and skips where it isn't installed, like CI.</summary>
 public sealed class HalconFactAttribute : FactAttribute

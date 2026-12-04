@@ -1,5 +1,5 @@
 // title: HALCON Regions
-// note: requires the Fishbone.Plugins.Halcon24111 plugin installed in ~/.fishbone/plugins
+// note: requires the Fishbone.Plugins.Halcon plugin installed in ~/.fishbone/plugins
 // check fabrik in the tree, then blobs, edges or outlines: each one stacks over the image in
 // its own color, the last checked on top. one image shows at a time. regions and contours
 // checked without an image show on a black canvas
