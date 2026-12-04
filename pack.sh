@@ -26,7 +26,7 @@ PROJECTS=(
     "src/Fishbone.DebugAdapter/Fishbone.DebugAdapter.csproj"
     "plugins/Fishbone.Plugins.Math/Fishbone.Plugins.Math.csproj"
     "plugins/Fishbone.Plugins.OpenCV/Fishbone.Plugins.OpenCV.csproj"
-    "plugins/Fishbone.Plugins.Halcon24111/Fishbone.Plugins.Halcon24111.csproj"
+    "plugins/Fishbone.Plugins.Halcon/Fishbone.Plugins.Halcon.csproj"
 )
 
 # the Win32 SpineIDE is windows only. a GTK version for linux comes later

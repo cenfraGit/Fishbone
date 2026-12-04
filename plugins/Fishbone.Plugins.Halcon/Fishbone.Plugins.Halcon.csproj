@@ -6,8 +6,8 @@
     <DisableTransitiveProjectReferences>true</DisableTransitiveProjectReferences>
 
     <IsPackable>true</IsPackable>
-    <PackageId>Fishbone.Plugins.Halcon24111</PackageId>
-    <Description>HALCON operators and HDevelop procedures for Fishbone scripts, backed by MVTec.HalconDotNet 24.11.</Description>
+    <PackageId>Fishbone.Plugins.Halcon</PackageId>
+    <Description>HALCON operators and HDevelop procedures for Fishbone scripts, backed by MVTec.HalconDotNet. Works with HALCON 24.11 and later; the host application picks the version.</Description>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageTags>$(PackageTags);plugin;halcon;machine-vision</PackageTags>
   </PropertyGroup>
@@ -29,6 +29,9 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- the oldest HALCON this plugin supports. A dependency version is a minimum, so a host that
+         references a newer MVTec.HalconDotNet (26.11, say) takes that one, and the operator list
+         follows the HALCON it runs against. -->
     <PackageReference Include="MVTec.HalconDotNet" Version="24111.0.0" />
   </ItemGroup>
 

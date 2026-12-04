@@ -1,6 +1,6 @@
 using HalconDotNet;
 
-namespace Fishbone.Plugins.Halcon24111.Tests;
+namespace Fishbone.Plugins.Halcon.Tests;
 
 /// <summary>
 /// HALCON operators in a debugger's watch: they return nothing, so the watch shows their out values.

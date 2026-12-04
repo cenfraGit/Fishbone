@@ -3,7 +3,7 @@ using HalconDotNet;
 using System.Reflection;
 using System.Text.RegularExpressions;
 
-namespace Fishbone.Plugins.Halcon24111;
+namespace Fishbone.Plugins.Halcon;
 
 public partial class HalconOperatorPlugin : IFishbonePlugin
 {

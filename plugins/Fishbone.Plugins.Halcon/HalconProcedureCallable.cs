@@ -2,7 +2,7 @@ using Fishbone.Interpreter;
 using HalconDotNet;
 using System.Xml.Linq;
 
-namespace Fishbone.Plugins.Halcon24111;
+namespace Fishbone.Plugins.Halcon;
 
 internal sealed class HalconProcedureCallable : IManualCallable
 {
