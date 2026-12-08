@@ -46,7 +46,7 @@ public sealed record FishboneCallInfo(string Name, int OpenParen, IReadOnlyList<
 
 public sealed partial class FishboneAnalysis
 {
-    private static readonly string[] Keywords =
+    internal static readonly string[] Keywords =
     [
         "let", "func", "if", "else", "while", "foreach", "for", "in", "as", "return", "break", "continue",
         "try", "catch", "finally", "throw", "true", "false", "null", "and", "or", "xor", "not", "out", "ref"
