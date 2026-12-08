@@ -427,6 +427,33 @@ x = 2;
     }
 
     [Fact]
+    public async Task DisposingAFinishedLaunchedSessionDoesNotWaitOutTheHost()
+    {
+        string scriptPath = Path.Combine(Path.GetTempPath(), $"fishbone-client-{Guid.NewGuid():N}.fb");
+        await File.WriteAllTextAsync(scriptPath, "let x = 1;");
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var session = new FishboneDebugClientSession(scriptPath, new FishboneDapHostLocator(AppContext.BaseDirectory));
+        var terminated = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        session.EventReceived += (_, debugEvent) => { if (debugEvent is FishboneDebugTerminated) terminated.TrySetResult(); };
+        HashSet<int> existing = HostProcessIds();
+
+        await session.StartAsync([], timeout.Token);
+        using Process host = LaunchedHost(existing);
+        await terminated.Task.WaitAsync(timeout.Token);
+
+        var watch = Stopwatch.StartNew();
+        await session.DisposeAsync();
+        watch.Stop();
+
+        // the host waits up to 1 s for the client to hang up, so waiting for its exit before
+        // hanging up took that whole second every run
+        Assert.True(watch.ElapsedMilliseconds < 750, $"dispose took {watch.ElapsedMilliseconds} ms");
+        // it ended on its own after the hang-up. a kill would leave -1
+        Assert.True(host.HasExited);
+        Assert.Equal(0, host.ExitCode);
+    }
+
+    [Fact]
     public async Task HostCrashingWhilePausedFaultsTheSession()
     {
         string scriptPath = Path.Combine(Path.GetTempPath(), $"fishbone-client-{Guid.NewGuid():N}.fb");
