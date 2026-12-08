@@ -535,6 +535,10 @@ public sealed class FishboneDebugClientSession : IFishboneDebugClientSession
             try { await _transportMonitor.ConfigureAwait(false); } catch (OperationCanceledException) { }
 #pragma warning restore VSTHRD003
         }
+        // after terminated the host waits for us to hang up before it exits, so hang up first.
+        // only then: a hang-up while the script still runs makes the host finish it unattended
+        if (State == FishboneDebugSessionState.Completed)
+            _tcpClient?.Dispose();
         await DisposeTransportAsync(killProcess: true).ConfigureAwait(false);
         _requestGate.Dispose();
         _lifetime.Dispose();
