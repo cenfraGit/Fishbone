@@ -317,4 +317,160 @@ for (outer in 0, 3)
 
         Assert.Equal(12, env.GetValue("total"));
     }
+
+    [Fact]
+    public void Evaluate_BreakInNestedIf_SkipsTheRestOfTheLoopBody()
+    {
+        var env = InterpreterTestHelpers.Run("""
+let passes = 0;
+let after = 0;
+while (true)
+{
+    passes = passes + 1;
+    if (passes == 3)
+    {
+        if (true) { break; }
+        after = 100;
+    }
+    after = after + 1;
+}
+""");
+
+        Assert.Equal(3, env.GetValue("passes"));
+        Assert.Equal(2, env.GetValue("after"));
+    }
+
+    [Fact]
+    public void Evaluate_ReturnFromNestedLoops_LeavesOnlyTheFunction()
+    {
+        var env = InterpreterTestHelpers.Run("""
+func find(target)
+{
+    for (i in 0, 10)
+    {
+        foreach (j in [0, 1, 2])
+        {
+            if (i * 3 + j == target) { return i; }
+        }
+    }
+    return -1;
+}
+let found = [];
+for (k in 0, 3)
+{
+    found.Add(find(k * 4));
+}
+""");
+
+        Assert.Equal(new List<object> { 0, 1, 2 }, env.GetValue("found"));
+    }
+
+    [Fact]
+    public void Evaluate_ReturnValueWithCalls_IsTheCalleesValue()
+    {
+        var env = InterpreterTestHelpers.Run("""
+func fib(n)
+{
+    if (n < 2) { return n; }
+    return fib(n - 1) + fib(n - 2);
+}
+let result = fib(10);
+""");
+
+        Assert.Equal(55, env.GetValue("result"));
+    }
+
+    [Fact]
+    public void Evaluate_FinallyWhileContinueIsPending_RunsWholeBlock()
+    {
+        var env = InterpreterTestHelpers.Run("""
+let r = 0;
+for (i in 0, 3)
+{
+    try { continue; } finally { r += 1; r += 10; }
+    r = 1000;
+}
+""");
+
+        Assert.Equal(33, env.GetValue("r"));
+    }
+
+    [Fact]
+    public void Evaluate_LoopInsideFinally_KeepsTheOuterBreak()
+    {
+        var env = InterpreterTestHelpers.Run("""
+let n = 0;
+let after = 0;
+while (true)
+{
+    try { break; }
+    finally
+    {
+        for (i in 0, 5)
+        {
+            if (i == 2) { break; }
+            n += 1;
+        }
+    }
+    after = 1;
+}
+""");
+
+        Assert.Equal(2, env.GetValue("n"));
+        Assert.Equal(0, env.GetValue("after"));
+    }
+
+    [Fact]
+    public void Evaluate_ReturnInFinally_WinsOverTheTryReturn()
+    {
+        var env = InterpreterTestHelpers.Run("""
+func f()
+{
+    try { return 1; } finally { return 2; }
+}
+let r = f();
+""");
+
+        Assert.Equal(2, env.GetValue("r"));
+    }
+
+    [Fact]
+    public void Evaluate_BreakOrReturnInFinally_DropsTheEscapingException()
+    {
+        var env = InterpreterTestHelpers.Run("""
+let r = 0;
+while (true)
+{
+    try { throw "lost"; } finally { break; }
+}
+func f()
+{
+    try { throw "lost"; } finally { return 7; }
+}
+let fromFunction = f();
+""");
+
+        Assert.Equal(0, env.GetValue("r"));
+        Assert.Equal(7, env.GetValue("fromFunction"));
+    }
+
+    [Fact]
+    public void Evaluate_FinallyWithoutAJump_StillLetsTheExceptionOut()
+    {
+        var env = InterpreterTestHelpers.Run("""
+let ran = false;
+let caught = false;
+try
+{
+    try { throw "kept"; } finally { ran = true; }
+}
+catch
+{
+    caught = true;
+}
+""");
+
+        Assert.Equal(true, env.GetValue("ran"));
+        Assert.Equal(true, env.GetValue("caught"));
+    }
 }
