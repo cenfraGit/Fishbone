@@ -38,6 +38,14 @@ public class FishboneInterpreter
     // when false, the '.' operator is disabled entirely (see FishboneConfiguration.EnableMemberAccess)
     private readonly bool _enableMemberAccess;
 
+    // return, break and continue don't throw, they set this. every block they're in stops
+    // early (EvaluateBlock), and the loop or function they belong to clears it
+    // (LeaveLoop, EvaluateFunctionBody)
+    private ControlSignal _signal;
+    private object? _returnValue;
+
+    private enum ControlSignal { None, Return, Break, Continue }
+
     // --------------------------------------------------------------------------------
     // constructors
     // --------------------------------------------------------------------------------
@@ -129,8 +137,7 @@ public class FishboneInterpreter
     internal void OnFunctionExit(string functionName) => _debugger.OnFunctionExit(functionName);
 
     private static bool ShouldReport(Exception exception) =>
-        exception is not OperationCanceledException and not ReturnException and not BreakException and not ContinueException
-        && !exception.Data.Contains(DebuggerReportedKey);
+        exception is not OperationCanceledException && !exception.Data.Contains(DebuggerReportedKey);
 
     // --------------------------------------------------------------------------------
     // identifiers
@@ -487,7 +494,11 @@ public class FishboneInterpreter
         object lastValue = null!;
 
         foreach (var statement in node.Statements)
+        {
             lastValue = ExecuteStatement(blockEnv, statement);
+            if (_signal != ControlSignal.None)
+                break;
+        }
 
         return lastValue;
     }
@@ -513,18 +524,9 @@ public class FishboneInterpreter
             if (!IsTruthy(Evaluate(env, node.Condition)))
                 break;
 
-            try
-            {
-                lastValue = ExecuteStatement(env, node.Body);
-            }
-            catch (ContinueException)
-            {
-                continue;
-            }
-            catch (BreakException)
-            {
+            lastValue = ExecuteStatement(env, node.Body);
+            if (LeaveLoop())
                 break;
-            }
         }
 
         return lastValue;
@@ -552,18 +554,9 @@ public class FishboneInterpreter
             // each iteration is a new arrival at the header, so the body's lines count as new
             // too, even when the body is a single line
             _debugger.OnBeforeExecute(node, loopEnv);
-            try
-            {
-                lastValue = ExecuteStatement(loopEnv, node.Body);
-            }
-            catch (ContinueException)
-            {
-                continue;
-            }
-            catch (BreakException)
-            {
+            lastValue = ExecuteStatement(loopEnv, node.Body);
+            if (LeaveLoop())
                 break;
-            }
         }
 
         return lastValue;
@@ -599,20 +592,30 @@ public class FishboneInterpreter
 
             // see EvaluateForeach
             _debugger.OnBeforeExecute(node, loopEnv);
-            try
-            {
-                lastValue = ExecuteStatement(loopEnv, node.Body);
-            }
-            catch (ContinueException)
-            {
-            }
-            catch (BreakException)
-            {
+            lastValue = ExecuteStatement(loopEnv, node.Body);
+            if (LeaveLoop())
                 break;
-            }
         }
 
         return lastValue;
+    }
+
+    // runs after each pass of a loop body. break and continue belong to this loop, so they're
+    // cleared here. a return belongs to the function around the loop, so it stays set and the
+    // loop just stops
+    private bool LeaveLoop()
+    {
+        switch (_signal)
+        {
+            case ControlSignal.Continue:
+                _signal = ControlSignal.None;
+                return false;
+            case ControlSignal.Break:
+                _signal = ControlSignal.None;
+                return true;
+            default:
+                return _signal == ControlSignal.Return;
+        }
     }
 
     // start, start + step, ... stopping before end. each value is start + k * step instead of
@@ -637,25 +640,69 @@ public class FishboneInterpreter
 
     internal object EvaluateReturn(FishboneEnvironment env, ReturnNode node)
     {
-        // return;
-        if (node.ReturnValue is null)
-            throw new ReturnException(null);
-
-        // return expr;
-        throw new ReturnException(Evaluate(env, node.ReturnValue));
+        // the value comes first, so a call inside it doesn't see this return as pending
+        _returnValue = node.ReturnValue is null ? null : Evaluate(env, node.ReturnValue);
+        _signal = ControlSignal.Return;
+        return null!;
     }
 
     internal object EvaluateBreak(FishboneEnvironment env, BreakNode node)
     {
-        throw new BreakException();
+        _signal = ControlSignal.Break;
+        return null!;
     }
 
     internal object EvaluateContinue(FishboneEnvironment env, ContinueNode node)
     {
-        throw new ContinueException();
+        _signal = ControlSignal.Continue;
+        return null!;
+    }
+
+    // a function owns its return, so it clears it here and hands back the value
+    internal object? EvaluateFunctionBody(FishboneEnvironment env, BlockNode body)
+    {
+        EvaluateBlock(env, body);
+        if (_signal != ControlSignal.Return)
+            return null;
+
+        object? value = _returnValue;
+        _signal = ControlSignal.None;
+        _returnValue = null;
+        return value;
     }
 
     internal object EvaluateTry(FishboneEnvironment env, TryNode node)
+    {
+        if (node.FinallyBlock is null)
+            return EvaluateTryAndCatch(env, node);
+
+        object result = null!;
+        ExceptionDispatchInfo? escaping = null;
+        try
+        {
+            result = EvaluateTryAndCatch(env, node);
+        }
+        catch (Exception exception)
+        {
+            escaping = ExceptionDispatchInfo.Capture(exception);
+        }
+
+        // a return, break or continue from try or catch waits while finally runs. still set,
+        // it would stop the finally block after its first statement
+        var (signal, returnValue) = (_signal, _returnValue);
+        _signal = ControlSignal.None;
+        Evaluate(env, node.FinallyBlock);
+
+        // one inside finally wins, over a pending one and over an escaping exception
+        if (_signal != ControlSignal.None)
+            return null!;
+
+        (_signal, _returnValue) = (signal, returnValue);
+        escaping?.Throw();
+        return result;
+    }
+
+    private object EvaluateTryAndCatch(FishboneEnvironment env, TryNode node)
     {
         try
         {
@@ -684,11 +731,6 @@ public class FishboneInterpreter
             {
                 _activeCatchExceptions.Pop();
             }
-        }
-        finally
-        {
-            if (node.FinallyBlock is not null)
-                Evaluate(env, node.FinallyBlock);
         }
     }
 
@@ -1583,13 +1625,9 @@ public class FishboneInterpreter
     // misc
     // --------------------------------------------------------------------------------
 
-    // cancellation and the loop/function control-flow signals must never be observable
-    // by a script catch
+    // cancellation must never be observable by a script catch
     private static bool IsCatchableByScript(Exception exception) =>
-        exception is not OperationCanceledException
-            and not ReturnException
-            and not BreakException
-            and not ContinueException;
+        exception is not OperationCanceledException;
 
     // a script catch binds the actual .NET exception, not the interpreter's location wrapper
     // (reflection's TargetInvocationException is peeled for the same reason)

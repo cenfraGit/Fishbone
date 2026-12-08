@@ -70,16 +70,7 @@ internal class FishboneFunction
         interpreter.OnFunctionEnter(_definition.Name, envFunction);
         try
         {
-            try
-            {
-                interpreter.EvaluateBlock(envFunction, _definition.Body);
-            }
-            catch (ReturnException ret)
-            {
-                return ret.Value;
-            }
-
-            return null!;
+            return interpreter.EvaluateFunctionBody(envFunction, _definition.Body);
         }
         finally
         {
