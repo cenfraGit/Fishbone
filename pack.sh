@@ -25,6 +25,7 @@ PROJECTS=(
     "src/Fishbone/Fishbone.csproj"
     "src/Fishbone.DebugAdapter/Fishbone.DebugAdapter.csproj"
     "plugins/Fishbone.Plugins.Math/Fishbone.Plugins.Math.csproj"
+    "plugins/Fishbone.Plugins.Dotnet/Fishbone.Plugins.Dotnet.csproj"
     "plugins/Fishbone.Plugins.OpenCV/Fishbone.Plugins.OpenCV.csproj"
     "plugins/Fishbone.Plugins.Halcon24111/Fishbone.Plugins.Halcon24111.csproj"
     "plugins/Fishbone.Plugins.Halcon26111/Fishbone.Plugins.Halcon26111.csproj"
