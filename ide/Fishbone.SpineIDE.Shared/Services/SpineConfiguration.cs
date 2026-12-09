@@ -8,7 +8,9 @@ namespace SpineIDE.Services;
 /// </summary>
 public static class SpineConfiguration
 {
-    private static readonly Lazy<FishboneDescription?> LazyDescription = new(() =>
+    private static volatile Lazy<FishboneDescription?> _description = NewDescription();
+
+    private static Lazy<FishboneDescription?> NewDescription() => new(() =>
     {
         try
         {
@@ -22,7 +24,10 @@ public static class SpineConfiguration
     }, isThreadSafe: true);
 
     /// <summary>What a run's configuration puts into scripts, for completion and the analyzer. The first use loads plugins, so warm it off the ui thread.</summary>
-    public static FishboneDescription? Description => LazyDescription.Value;
+    public static FishboneDescription? Description => _description.Value;
+
+    /// <summary>Reads the plugins folder again on the next use of <see cref="Description"/>, after plugins changed.</summary>
+    public static void RefreshDescription() => _description = NewDescription();
 
     public static FishboneConfiguration Create(Action<object?> print, Action<object?> println, Func<string> input)
     {

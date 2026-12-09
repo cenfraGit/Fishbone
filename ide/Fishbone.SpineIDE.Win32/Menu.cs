@@ -51,6 +51,9 @@ internal static partial class Program
                 AppendMenuW(insert, MF_STRING, snippet++, item.Name);
         }
 
+        IntPtr tools = CreatePopupMenu();
+        AppendMenuW(tools, MF_STRING, CommandPlugins, "&Plugins...");
+
         IntPtr samples = CreatePopupMenu();
         for (int i = 0; i < SampleCatalog.Samples.Count; i++)
             AppendMenuW(samples, MF_STRING, CommandSampleFirst + i, SampleCatalog.Samples[i].DisplayName);
@@ -62,6 +65,7 @@ internal static partial class Program
         AppendMenuW(menu, MF_POPUP, edit, "&Edit");
         AppendMenuW(menu, MF_POPUP, insert, "&Insert");
         AppendMenuW(menu, MF_POPUP, debug, "&Debug");
+        AppendMenuW(menu, MF_POPUP, tools, "&Tools");
         AppendMenuW(menu, MF_POPUP, help, "&Help");
         return menu;
     }
@@ -76,6 +80,7 @@ internal static partial class Program
             case CommandSave: Save(); break;
             case CommandSaveAs: SaveAs(); break;
             case CommandExit: SendMessageW(_window, WM_CLOSE, 0, 0); break;
+            case CommandPlugins: OpenPlugins(); break;
             case RunButtonId: Run(); break;
             case DebugButtonId: DebugOrContinue(); break;
             case CommandContinue: Resume(_session.ContinueAsync); break;

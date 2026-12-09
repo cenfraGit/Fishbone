@@ -220,6 +220,8 @@ var loaded = FishbonePluginLoader.LoadPlugins(
 
 This is the path SpineIDE, SpineCLI and the DAP host all use, which is why [samples/edge_detect.fb](../samples/edge_detect.fb) works once you drop `Fishbone.Plugins.OpenCV` into that folder.
 
+In SpineIDE, **Tools > Plugins...** installs, updates and removes the `Fishbone.Plugins.*` packages from nuget.org into that folder. It only offers packages published by the Fishbone team. The loader skips subfolders whose name starts with a dot, and subfolders holding a `.remove` file (a removal that waits for SpineIDE to restart).
+
 The plugins in this repo are [Math](https://github.com/cenfraGit/Fishbone/tree/main/plugins/Fishbone.Plugins.Math), [OpenCV](https://github.com/cenfraGit/Fishbone/tree/main/plugins/Fishbone.Plugins.OpenCV), [Halcon24111](https://github.com/cenfraGit/Fishbone/tree/main/plugins/Fishbone.Plugins.Halcon24111) and [Halcon26111](https://github.com/cenfraGit/Fishbone/tree/main/plugins/Fishbone.Plugins.Halcon26111).
 
 ---

@@ -168,8 +168,11 @@ internal static partial class Program
         double startupMs = (DateTime.Now - Process.GetCurrentProcess().StartTime).TotalMilliseconds;
         SetWindowTextW(_status, $"ready in {startupMs:F0} ms");
 
-        // loading plugins for completion touches disk, so do it before the first keystroke needs it
-        _ = Task.Run(() => _ = SpineConfiguration.Description);
+        ApplyPendingPlugins();
+        // loading plugins for completion touches disk, so do it before the first keystroke needs it.
+        // a host's script runs with the host's plugins, so a SpineIDE a host opened skips it
+        if (options.AttachPort is null)
+            _ = Task.Run(() => _ = SpineConfiguration.Description);
 
         // a host started us to debug its script, like RunDebuggableAsync does
         if (options.AttachPort is int port)
@@ -180,6 +183,9 @@ internal static partial class Program
 
         while (GetMessageW(out MSG msg, IntPtr.Zero, 0, 0) > 0)
         {
+            // the plugins window gets tab, enter and escape like a dialog, and none of the editor's shortcuts
+            if (_pluginsWindow != 0 && IsDialogMessageW(_pluginsWindow, ref msg))
+                continue;
             if (msg.message == WM_KEYDOWN && msg.hwnd == _input && (int)msg.wParam == VK_RETURN)
             {
                 SubmitInput();
