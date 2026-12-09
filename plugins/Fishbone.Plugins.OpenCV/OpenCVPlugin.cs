@@ -8,21 +8,21 @@ using System.Text.RegularExpressions;
 namespace Fishbone.Plugins.OpenCV;
 
 /// <summary>
-/// Exposes OpenCV's <see cref="Cv2"/> operations to Fishbone by reflection. Each public static
-/// method is bound under a <c>cv_</c>-prefixed snake-case name (for example <c>cv_cvt_color</c>,
-/// <c>cv_gaussian_blur</c>, <c>cv_canny</c>) and called with native syntax. Because OpenCV writes its
+/// Exposes OpenCV's <see cref="Cv2"/> operations to Fishbone by reflection. Everything goes in the
+/// <c>cv</c> namespace. Each public static method is bound under its snake-case name (for example
+/// <c>cv.cvt_color</c>, <c>cv.gaussian_blur</c>, <c>cv.canny</c>) and called with native syntax. Because OpenCV writes its
 /// output into a destination <c>Mat</c> passed in (rather than returning it), scripts allocate the
 /// destination themselves and read it back afterwards:
 ///
 /// <code>
-/// let dst = Mat();
-/// cv_cvt_color(src, dst, ColorConversionCodes.BGR2GRAY);   // dst is filled in place
+/// let dst = cv.Mat();
+/// cv.cvt_color(src, dst, cv.ColorConversionCodes.BGR2GRAY);   // dst is filled in place
 /// </code>
 ///
 /// The wrapper-type conversions that make this work (<c>Mat</c> to InputArray/OutputArray, lists to
 /// Size/Scalar/Point) are registered as Fishbone type converters; optional OpenCV parameters may be
 /// omitted and take their defaults. Every enum those operations take is registered too, so scripts
-/// can name its values (<c>ColorConversionCodes.BGR2GRAY</c>).
+/// can name its values (<c>cv.ColorConversionCodes.BGR2GRAY</c>).
 /// </summary>
 public sealed partial class OpenCVPlugin : IFishbonePlugin
 {
@@ -33,8 +33,8 @@ public sealed partial class OpenCVPlugin : IFishbonePlugin
     {
         EnsureNativeResolver();
 
-        // construct Mats from scripts: 'let dst = Mat();'
-        config.AddType<Mat>();
+        // construct Mats from scripts: 'let dst = cv.Mat();'
+        config.AddType<Mat>("cv.Mat");
 
         RegisterConverters(config);
         RegisterCv2Operations(config);
@@ -57,19 +57,19 @@ public sealed partial class OpenCVPlugin : IFishbonePlugin
             .GetMethods(BindingFlags.Public | BindingFlags.Static)
             .Where(IsExposable);
 
-        // group overloads under one name so a call resolves across all of them; prefix with "cv_"
-        // to namespace the operations and avoid colliding with other plugins' built-ins
-        foreach (var overloads in methods.GroupBy(method => "cv_" + ToSnakeCase(method.Name)))
+        // group overloads under one name so a call resolves across all of them. the cv namespace
+        // keeps them apart from other plugins' built-ins
+        foreach (var overloads in methods.GroupBy(method => "cv." + ToSnakeCase(method.Name)))
             config.AddBuiltIn(overloads.Key, new BoundMethod(target: null, overloads.ToArray()));
 
-        // register the enums the operations take, so scripts can write ColorConversionCodes.BGR2GRAY
+        // register the enums the operations take, so scripts can write cv.ColorConversionCodes.BGR2GRAY
         var enumTypes = methods
             .SelectMany(method => method.GetParameters())
             .Select(parameter => parameter.ParameterType)
             .Where(type => type.IsEnum)
             .Distinct();
         foreach (var enumType in enumTypes)
-            config.AddType(enumType);
+            config.AddType(enumType, "cv." + enumType.Name);
     }
 
     /// <summary>
