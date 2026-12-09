@@ -243,4 +243,20 @@ public class ConfigurationDescriptionTests
     {
         public new string Name() => "derived";
     }
+
+    private delegate bool FindDelegate(string text, out int index, string needle = "a", bool ignoreCase = false, double scale = 1.5);
+
+    [Fact]
+    public void Signature_ReadsLikeACall_WithOutsDefaultsAndTheReturnType()
+    {
+        var description = new FishboneConfiguration()
+            .AddBuiltIn("find", new FindDelegate((string text, out int index, string needle, bool ignoreCase, double scale) => (index = 0) == 0))
+            .AddBuiltIn("log_it", new Action<List<int>>(items => { }))
+            .Describe();
+
+        Assert.Equal("(string text, out int index, string needle = \"a\", bool ignoreCase = false, double scale = 1.5) -> bool",
+            description.Symbols.Single(symbol => symbol.Name == "find").Signatures.Single().ToString());
+        // void has no arrow, and a generic type has no `1
+        Assert.Equal("(List items)", description.Symbols.Single(symbol => symbol.Name == "log_it").Signatures.Single().ToString());
+    }
 }

@@ -29,6 +29,18 @@ public static class ReservedTypes
 
     public static IReadOnlyDictionary<string, Type> PrimitiveTypeNames { get => _primitiveTypeNames; }
 
+    /// <summary>The keyword for a type that has one (<c>int</c>, <c>string</c>), otherwise its name without the generic arity.</summary>
+    public static string FriendlyName(Type type)
+    {
+        if (type == typeof(void))
+            return "void";
+        string? keyword = _primitiveTypeNames.FirstOrDefault(entry => entry.Value == type).Key;
+        if (keyword is not null)
+            return keyword;
+        int tick = type.Name.IndexOf('`');
+        return tick < 0 ? type.Name : type.Name[..tick];
+    }
+
     // rejects reserved names, from scripts or from the host
     public static void ThrowIfReserved(string? name)
     {

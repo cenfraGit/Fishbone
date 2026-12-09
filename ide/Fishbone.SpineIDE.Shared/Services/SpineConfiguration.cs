@@ -14,7 +14,7 @@ public static class SpineConfiguration
     {
         try
         {
-            return Create(_ => { }, _ => { }, () => string.Empty).Describe();
+            return Create(value => { }, value => { }, () => string.Empty).Describe();
         }
         catch
         {

@@ -186,6 +186,8 @@ internal static partial class Program
             // the plugins window gets tab, enter and escape like a dialog, and none of the editor's shortcuts
             if (_pluginsWindow != 0 && IsDialogMessageW(_pluginsWindow, ref msg))
                 continue;
+            if (_builtInsWindow != 0 && IsDialogMessageW(_builtInsWindow, ref msg))
+                continue;
             if (msg.message == WM_KEYDOWN && msg.hwnd == _input && (int)msg.wParam == VK_RETURN)
             {
                 SubmitInput();

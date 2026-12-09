@@ -6,7 +6,7 @@ using SpineIDE.Services;
 
 namespace SpineIDE.Win32;
 
-// tools > plugins: installs, updates and removes Fishbone's own plugins in ~/.fishbone/plugins.
+// insert > manage plugins: installs, updates and removes Fishbone's own plugins in ~/.fishbone/plugins.
 // those are for scripts SpineIDE runs itself. a host's script runs with the host's plugins
 internal static partial class Program
 {

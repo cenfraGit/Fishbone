@@ -50,9 +50,9 @@ internal static partial class Program
             foreach (var item in group)
                 AppendMenuW(insert, MF_STRING, snippet++, item.Name);
         }
-
-        IntPtr tools = CreatePopupMenu();
-        AppendMenuW(tools, MF_STRING, CommandPlugins, "&Plugins...");
+        AppendMenuW(insert, MF_SEPARATOR, 0, null);
+        AppendMenuW(insert, MF_STRING, CommandBuiltIns, "&Browse built-ins...");
+        AppendMenuW(insert, MF_STRING, CommandPlugins, "Manage &plugins...");
 
         IntPtr samples = CreatePopupMenu();
         for (int i = 0; i < SampleCatalog.Samples.Count; i++)
@@ -65,7 +65,6 @@ internal static partial class Program
         AppendMenuW(menu, MF_POPUP, edit, "&Edit");
         AppendMenuW(menu, MF_POPUP, insert, "&Insert");
         AppendMenuW(menu, MF_POPUP, debug, "&Debug");
-        AppendMenuW(menu, MF_POPUP, tools, "&Tools");
         AppendMenuW(menu, MF_POPUP, help, "&Help");
         return menu;
     }
@@ -81,6 +80,7 @@ internal static partial class Program
             case CommandSaveAs: SaveAs(); break;
             case CommandExit: SendMessageW(_window, WM_CLOSE, 0, 0); break;
             case CommandPlugins: OpenPlugins(); break;
+            case CommandBuiltIns: OpenBuiltIns(); break;
             case RunButtonId: Run(); break;
             case DebugButtonId: DebugOrContinue(); break;
             case CommandContinue: Resume(_session.ContinueAsync); break;

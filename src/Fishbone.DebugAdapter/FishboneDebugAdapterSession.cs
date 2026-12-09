@@ -176,6 +176,9 @@ public sealed class FishboneDebugAdapterSession :
     public Task<FishboneImageResponse> Handle(FishboneImageArguments request, CancellationToken cancellationToken) =>
         Task.FromResult(FishboneImageResponse.From(_handles.GetImage(request.VariablesReference)));
 
+    public Task<FishboneBuiltInsResponse> Handle(FishboneBuiltInsArguments request, CancellationToken cancellationToken) =>
+        Task.FromResult(new FishboneBuiltInsResponse { BuiltIns = FishboneBuiltInEntry.From((_configuration ?? new FishboneConfiguration()).Describe()) });
+
     // a watch. it's evaluated in the frame's scope, with the script's configuration, and comes
     // back like a variable, so it can have children or be an image. a watch that fails answers
     // with the reason, marked as a failed evaluation, since a failed request loses its message

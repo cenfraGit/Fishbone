@@ -19,15 +19,5 @@ public sealed record FishboneSignature(string Name, IReadOnlyList<FishboneParame
             .ToList(),
         FriendlyType(signature.ReturnType));
 
-    // the keyword names (int, string, ...) where there is one, and generic names without `1
-    private static string FriendlyType(System.Type type)
-    {
-        if (type == typeof(void))
-            return "void";
-        var keyword = Fishbone.ReservedTypes.PrimitiveTypeNames.FirstOrDefault(entry => entry.Value == type).Key;
-        if (keyword is not null)
-            return keyword;
-        int tick = type.Name.IndexOf('`');
-        return tick < 0 ? type.Name : type.Name[..tick];
-    }
+    private static string FriendlyType(System.Type type) => Fishbone.ReservedTypes.FriendlyName(type);
 }
