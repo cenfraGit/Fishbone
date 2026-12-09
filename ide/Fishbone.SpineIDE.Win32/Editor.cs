@@ -24,7 +24,8 @@ internal static partial class Program
         SCI_AUTOCSHOW = 2100, SCI_AUTOCSETIGNORECASE = 2115, SCI_AUTOCSETORDER = 2660, SCI_GETCHARAT = 2007,
         SCI_POSITIONFROMLINE = 2167, SCI_INDICSETSTYLE = 2080, SCI_INDICSETFORE = 2082, SCI_SETINDICATORCURRENT = 2500,
         SCI_INDICATORFILLRANGE = 2504, SCI_INDICATORCLEARRANGE = 2505, SCI_SETMOUSEDWELLTIME = 2264,
-        SCI_CALLTIPSHOW = 2200, SCI_CALLTIPCANCEL = 2201;
+        SCI_CALLTIPSHOW = 2200, SCI_CALLTIPCANCEL = 2201, SCI_GETSELECTIONSTART = 2143, SCI_SETSEL = 2160,
+        SCI_GETEOLMODE = 2030;
     private const int SCN_STYLENEEDED = 2000, SCN_CHARADDED = 2001, SCN_MODIFIED = 2008, SCN_MARGINCLICK = 2010,
         SCN_DWELLSTART = 2016, SCN_DWELLEND = 2017, STYLE_DEFAULT = 32;
     private const int IndicatorDiagnostic = 8, AnalysisTimer = 1;
@@ -248,6 +249,21 @@ internal static partial class Program
             return;
         string indent = FishboneEditorIndentation.IndentForNewLine(GetLine(line - 1).TrimEnd('\r', '\n'), IndentSize);
         Sci(SCI_REPLACESEL, 0, Utf8(indent));
+    }
+
+    // replaces the selection, lined up with the line it starts on
+    private static void InsertSnippet(FishboneSnippet snippet)
+    {
+        int start = (int)Sci(SCI_GETSELECTIONSTART);
+        string line = GetLine((int)Sci(SCI_LINEFROMPOSITION, start));
+        string indent = line[..(line.Length - line.TrimStart(' ', '\t').Length)];
+        string newLine = (int)Sci(SCI_GETEOLMODE) switch { 1 => "\r", 2 => "\n", _ => "\r\n" };
+
+        var (text, selectStart, selectLength) = FishboneSnippets.Place(snippet, indent, newLine);
+        Sci(SCI_REPLACESEL, 0, Utf8(text));
+        // positions are bytes, and the same as chars here: snippets and indents are plain ascii
+        Sci(SCI_SETSEL, start + selectStart, start + selectStart + selectLength);
+        SetFocus(_editor);
     }
 
     private static void DedentClosingBrace()

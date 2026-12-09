@@ -1,4 +1,5 @@
 using SpineIDE.Services;
+using SpineIDE.Views.Editor;
 
 namespace SpineIDE.Win32;
 
@@ -9,7 +10,10 @@ internal static partial class Program
     // menu command ids. the run and debug buttons share theirs
     private const int CommandNew = 100, CommandOpen = 101, CommandSave = 102, CommandSaveAs = 103, CommandExit = 104,
         CommandContinue = 110, CommandPause = 111, CommandStop = 112, CommandStepOver = 113, CommandStepInto = 114,
-        CommandStepOut = 115, CommandBreakpoint = 116, CommandFullScreen = 120, CommandUncheckAll = 121, CommandSampleFirst = 1000;
+        CommandStepOut = 115, CommandBreakpoint = 116, CommandFullScreen = 120, CommandUncheckAll = 121, CommandSampleFirst = 1000, CommandSnippetFirst = 2000;
+
+    // the insert menu's snippets in menu order, so a command id is an index into them
+    private static readonly FishboneSnippet[] Snippets = FishboneSnippets.Groups.SelectMany(group => group).ToArray();
 
     private static IntPtr CreateMainMenu()
     {
@@ -34,6 +38,16 @@ internal static partial class Program
         AppendMenuW(debug, MF_SEPARATOR, 0, null);
         AppendMenuW(debug, MF_STRING, CommandBreakpoint, "Toggle &Breakpoint\tF9");
 
+        IntPtr insert = CreatePopupMenu();
+        int snippet = CommandSnippetFirst;
+        foreach (var group in FishboneSnippets.Groups)
+        {
+            if (snippet > CommandSnippetFirst)
+                AppendMenuW(insert, MF_SEPARATOR, 0, null);
+            foreach (var item in group)
+                AppendMenuW(insert, MF_STRING, snippet++, item.Name);
+        }
+
         IntPtr samples = CreatePopupMenu();
         for (int i = 0; i < SampleCatalog.Samples.Count; i++)
             AppendMenuW(samples, MF_STRING, CommandSampleFirst + i, SampleCatalog.Samples[i].DisplayName);
@@ -42,6 +56,7 @@ internal static partial class Program
 
         IntPtr menu = CreateMenu();
         AppendMenuW(menu, MF_POPUP, file, "&File");
+        AppendMenuW(menu, MF_POPUP, insert, "&Insert");
         AppendMenuW(menu, MF_POPUP, debug, "&Debug");
         AppendMenuW(menu, MF_POPUP, help, "&Help");
         return menu;
@@ -68,6 +83,9 @@ internal static partial class Program
             case CommandBreakpoint: ToggleBreakpoint(CaretLine()); break;
             case CommandFullScreen: ShowFullScreen(); break;
             case CommandUncheckAll: UncheckAll(); break;
+            case >= CommandSnippetFirst when command - CommandSnippetFirst < Snippets.Length:
+                InsertSnippet(Snippets[command - CommandSnippetFirst]);
+                break;
             case >= CommandSampleFirst when command - CommandSampleFirst < SampleCatalog.Samples.Count:
                 OpenSample(command - CommandSampleFirst);
                 break;
