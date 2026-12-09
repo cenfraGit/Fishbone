@@ -39,6 +39,9 @@ public sealed record FishboneDebugVariable(
 /// <summary>Suggestions for a watch. <see cref="Start"/> is where the word being typed begins in it.</summary>
 public sealed record FishboneDebugCompletions(int Start, IReadOnlyList<string> Items);
 
+/// <summary>A name the attached script's configuration puts into scope. See the adapter's <c>fishbone/builtins</c> request.</summary>
+public sealed record FishboneDebugBuiltIn(string Name, string Kind, string Type, IReadOnlyList<string> Signatures);
+
 public sealed record FishboneDebugScope(
     string Name,
     FishboneVariableHandle VariablesHandle,

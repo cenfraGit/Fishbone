@@ -89,4 +89,54 @@ public class FishbonePluginLoaderTests
         // the loaded assemblies stay locked on windows, so the folder is only removed where it can be
         try { Directory.Delete(path, recursive: true); } catch (UnauthorizedAccessException) { } catch (IOException) { }
     }
+
+    [Fact]
+    public void LoadPlugins_SkipsDotFoldersAndFoldersMarkedForRemoval()
+    {
+        // the same plugin three times: only the plain folder loads
+        string path = Path.Combine(Path.GetTempPath(), $"fishbone-plugin-skip-{Guid.NewGuid():N}");
+        string plugin = Path.Combine(AppContext.BaseDirectory, "Fishbone.Plugins.Math.dll");
+        foreach (string name in new[] { "math", ".pending", "removed" })
+            File.Copy(plugin, Path.Combine(Directory.CreateDirectory(Path.Combine(path, name)).FullName, "Fishbone.Plugins.Math.dll"));
+        File.WriteAllText(Path.Combine(path, "removed", FishbonePluginLoader.RemoveMarkerFileName), "");
+
+        try
+        {
+            var loaded = FishbonePluginLoader.LoadPlugins(path, new FishboneConfiguration());
+
+            string only = Assert.Single(loaded);
+            Assert.Contains(Path.Combine(path, "math"), only);
+        }
+        finally
+        {
+            Directory.Delete(path, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void LoadPlugins_SkipsNativeDllsQuietly()
+    {
+        // a plugin that ships a native library next to it, like opencv's. it isn't an assembly,
+        // and that's not an error worth reporting
+        string path = Path.Combine(Path.GetTempPath(), $"fishbone-plugin-native-{Guid.NewGuid():N}");
+        string math = Directory.CreateDirectory(Path.Combine(path, "math")).FullName;
+        File.Copy(Path.Combine(AppContext.BaseDirectory, "Fishbone.Plugins.Math.dll"), Path.Combine(math, "Fishbone.Plugins.Math.dll"));
+        File.WriteAllBytes(Path.Combine(math, "native.dll"), [0x4D, 0x5A, 0x90, 0x00]);
+        var errors = new StringWriter();
+        TextWriter original = Console.Error;
+        Console.SetError(errors);
+
+        try
+        {
+            var loaded = FishbonePluginLoader.LoadPlugins(path, new FishboneConfiguration());
+
+            Assert.Single(loaded);
+            Assert.Equal("", errors.ToString());
+        }
+        finally
+        {
+            Console.SetError(original);
+            try { Directory.Delete(path, recursive: true); } catch (UnauthorizedAccessException) { } catch (IOException) { }
+        }
+    }
 }

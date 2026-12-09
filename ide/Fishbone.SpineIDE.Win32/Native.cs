@@ -99,6 +99,44 @@ internal static partial class Program
     }
 
     [StructLayout(LayoutKind.Sequential)]
+    private struct NMCUSTOMDRAW
+    {
+        public NMHDR hdr;
+        public uint dwDrawStage;
+        public IntPtr hdc;
+        public RECT rc;
+        public IntPtr dwItemSpec;
+        public uint uItemState;
+        public IntPtr lItemlParam;
+    }
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct TOOLINFOW
+    {
+        public uint cbSize, uFlags;
+        public IntPtr hwnd, uId;
+        public RECT rect;
+        public IntPtr hinst;
+        public string? lpszText;
+        public IntPtr lParam, lpReserved;
+    }
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct HDITEMW
+    {
+        public uint mask;
+        public int cxy;
+        public string? pszText;
+        public IntPtr hbm;
+        public int cchTextMax, fmt;
+        public IntPtr lParam;
+        public int iImage, iOrder;
+        public uint type;
+        public IntPtr pvFilter;
+        public uint state;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
     private struct NMTREEVIEWW
     {
         public NMHDR hdr;
@@ -145,6 +183,15 @@ internal static partial class Program
 
     [DllImport("user32.dll")]
     private static extern uint GetMessagePos();
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr SendMessageW(IntPtr hwnd, uint msg, IntPtr wParam, ref RECT lParam);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern IntPtr SendMessageW(IntPtr hwnd, uint msg, IntPtr wParam, ref HDITEMW lParam);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern IntPtr SendMessageW(IntPtr hwnd, uint msg, IntPtr wParam, ref TOOLINFOW lParam);
 
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
     private struct OPENFILENAMEW

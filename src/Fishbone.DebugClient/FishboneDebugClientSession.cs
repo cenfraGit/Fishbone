@@ -204,8 +204,19 @@ public sealed class FishboneDebugClientSession : IFishboneDebugClientSession
             response.Regions ?? [], response.Contours ?? []);
     }
 
-    // the custom request the Fishbone debug adapter serves, see FishboneImageArguments there
+    public async Task<IReadOnlyList<FishboneDebugBuiltIn>> GetBuiltInsAsync(CancellationToken cancellationToken = default)
+    {
+        var response = await RequireClient()
+            .SendRequest(BuiltInsCommand, new { })
+            .Returning<BuiltInsResponse>(cancellationToken)
+            .ConfigureAwait(false);
+        return response.BuiltIns ?? [];
+    }
+
+    // the custom requests the Fishbone debug adapter serves, see FishboneImageArguments and FishboneBuiltInsArguments there
     private const string ImageCommand = "fishbone/image";
+    private const string BuiltInsCommand = "fishbone/builtins";
+    private sealed record BuiltInsResponse(FishboneDebugBuiltIn[]? BuiltIns);
     private const string ImageKind = "fishbone.image";
     private const string FailedEvaluation = "failedEvaluation";
 

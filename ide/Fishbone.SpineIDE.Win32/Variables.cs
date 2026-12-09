@@ -17,6 +17,22 @@ internal static partial class Program
     private const uint TVIS_STATEIMAGEMASK = 0xF000, Unchecked = 1 << 12, Checked = 2 << 12;
     private const int TVN_SELCHANGEDW = -451, TVN_ITEMEXPANDINGW = -454, TVN_ITEMCHANGEDW = -419;
     private static readonly IntPtr TVI_ROOT = -0x10000, TVI_LAST = -0xFFFE;
+    private const uint TVS_NOHSCROLL = 0x8000, TVM_GETITEMRECT = 0x1104;
+    private const uint HDS_FULLDRAG = 0x80, HDM_INSERTITEMW = 0x120A, HDM_SETITEMW = 0x120C, HDM_GETITEMRECT = 0x1207, HDI_WIDTH = 0x1, HDI_TEXT = 0x2;
+    private const uint CDDS_PREPAINT = 0x1, CDDS_ITEMPREPAINT = 0x10001, CDDS_ITEMPOSTPAINT = 0x10002;
+    private const int NM_CUSTOMDRAW = -12, HDN_ITEMCHANGEDW = -321, CDRF_NOTIFYPOSTPAINT = 0x10, CDRF_NOTIFYITEMDRAW = 0x20;
+
+    // the name, type and value columns over the tree. the tree's own text stays empty: it draws the
+    // checkbox, the arrow and the row's highlight, and each row's three cells are drawn after it
+    private static IntPtr _variableColumns;
+    private static readonly Dictionary<IntPtr, (string Name, string Type, string Value, bool Bold)> _rows = [];
+    // how much of the width the name and type columns take. dragging a divider changes them
+    private static double _nameColumn = 0.3, _typeColumn = 0.2;
+    private static bool _sizingColumns;
+
+    // hovering a row shows it whole, since its cells cut long text short
+    private static IntPtr _variableTip, _tipItem;
+    private const uint TTM_POP = 0x41C, TTM_SETMAXTIPWIDTH = 0x418, TTM_ADDTOOLW = 0x432, TTM_UPDATETIPTEXTW = 0x439;
 
     // what a tree item stands for. a pause hands out debug variables, whose children come from the
     // debug host. a finished run hands out the real values, whose children are read directly. a
@@ -68,6 +84,8 @@ internal static partial class Program
         }
         _madeImages.Clear();
         _nodes.Clear();
+        _rows.Clear();
+        _tipItem = 0;
         _checkItems.Clear();
         _checkNodes.Clear();
         _selectedNode = null;
@@ -131,7 +149,7 @@ internal static partial class Program
     private static void InsertDebugVariable(IntPtr parent, FishboneDebugVariable variable, bool checkable = false, string? path = null)
     {
         bool isImage = variable.ImageHandle is not null;
-        InsertVariableItem(parent, ItemText(variable.Name, variable.Value, variable.Type, isImage),
+        InsertVariableItem(parent, variable.Name, variable.Type ?? "", variable.Value,
             hasChildren: variable.ChildrenHandle is not null, new VariableNode { Name = path ?? variable.Name, IsImage = isImage, Debug = variable }, checkable);
     }
 
@@ -139,7 +157,7 @@ internal static partial class Program
     {
         bool isImage = _finalConfiguration?.CanVisualize(value) == true;
         var node = new VariableNode { Name = path ?? name, IsImage = isImage, Value = value };
-        InsertVariableItem(parent, ItemText(name, DebugValueFormatter.FormatValue(value), DebugValueFormatter.FormatType(value), isImage),
+        InsertVariableItem(parent, name, DebugValueFormatter.FormatType(value), DebugValueFormatter.FormatValue(value),
             hasChildren: value is IDictionary or (IEnumerable and not string) || LocalImages(node) is not null, node, checkable);
     }
 
@@ -172,14 +190,14 @@ internal static partial class Program
     private static partial Regex PlainPath();
 
     // an image the preview can show gets a checkbox, checked when the preview has it
-    private static void InsertVariableItem(IntPtr parent, string text, bool hasChildren, VariableNode node, bool checkable)
+    private static void InsertVariableItem(IntPtr parent, string name, string type, string value, bool hasChildren, VariableNode node, bool checkable)
     {
         if (!checkable || !node.IsImage || _checkItems.ContainsKey(node.Name))
         {
-            InsertItem(parent, text, hasChildren, node);
+            InsertItem(parent, name, hasChildren, node, type: type, value: value);
             return;
         }
-        IntPtr item = InsertItem(parent, text, hasChildren, node, check: _previewNames.Contains(node.Name));
+        IntPtr item = InsertItem(parent, name, hasChildren, node, check: _previewNames.Contains(node.Name), type: type, value: value);
         _checkItems[node.Name] = item;
         _checkNodes[item] = node;
     }
@@ -215,16 +233,12 @@ internal static partial class Program
     }
 
     // the type is left out when the value already says it, like an object shown by its type name
-    private static string ItemText(string name, string value, string? type, bool isImage)
+    // check is null for an item without a checkbox. after is where it goes, last by default. a row
+    // with no type and no value, like a scope, has its name across all the columns
+    private static IntPtr InsertItem(IntPtr parent, string name, bool hasChildren, VariableNode? node, bool bold = false, bool? check = null,
+        IntPtr? after = null, string type = "", string value = "")
     {
-        string text = string.IsNullOrEmpty(type) || type == value ? $"{name} = {value}" : $"{name} = {value}   ({type})";
-        return isImage ? text + "   [image]" : text;
-    }
-
-    // check is null for an item without a checkbox. after is where it goes, last by default
-    private static IntPtr InsertItem(IntPtr parent, string text, bool hasChildren, VariableNode? node, bool bold = false, bool? check = null,
-        IntPtr? after = null)
-    {
+        string text = "";
         IntPtr id = 0;
         if (node is not null)
         {
@@ -251,6 +265,7 @@ internal static partial class Program
             };
             _settingChecks = true;
             IntPtr item = SendMessageW(_variables, TVM_INSERTITEMW, 0, ref insert);
+            _rows[item] = (name, type, value, bold);
             // the tree gives every new item a checkbox, so one without has its taken off
             if (check is null)
                 SetCheckState(item, 0);
@@ -263,15 +278,134 @@ internal static partial class Program
         }
     }
 
+    private static void CreateVariableColumns()
+    {
+        _variableColumns = CreateChild("SysHeader32", "", WS_CHILD | WS_VISIBLE | HDS_FULLDRAG, 0);
+        foreach (string title in new[] { "Name", "Type", "Value" })
+        {
+            var column = new HDITEMW { mask = HDI_TEXT | HDI_WIDTH, pszText = title, cxy = 100 };
+            SendMessageW(_variableColumns, HDM_INSERTITEMW, 99, ref column); // past the end, so it goes last
+        }
+
+        // TTS_ALWAYSTIP | TTS_NOPREFIX. the tip watches the tree's mouse itself (TTF_SUBCLASS)
+        _variableTip = CreateWindowExW(0x8, "tooltips_class32", "", 0x80000000 | 0x1 | 0x2, 0, 0, 0, 0, _window, 0, IntPtr.Zero, IntPtr.Zero);
+        var tool = VariableTool("");
+        SendMessageW(_variableTip, TTM_ADDTOOLW, 0, ref tool);
+    }
+
+    // TTF_IDISHWND | TTF_SUBCLASS: the whole tree is one tool
+    private static TOOLINFOW VariableTool(string text) =>
+        new() { cbSize = (uint)Marshal.SizeOf<TOOLINFOW>(), uFlags = 0x1 | 0x10, hwnd = _window, uId = _variables, lpszText = text };
+
+    // the mouse moved over the tree: a new row gets its own tip, and one without values gets none
+    private static void OnVariablesMouseMove(IntPtr lParam)
+    {
+        var hit = new TVHITTESTINFO { pt = new POINT { x = (short)(lParam & 0xFFFF), y = (short)((lParam >> 16) & 0xFFFF) } };
+        IntPtr item = SendMessageW(_variables, TVM_HITTEST, 0, ref hit);
+        if (item == _tipItem)
+            return;
+        _tipItem = item;
+        string text = _rows.TryGetValue(item, out var row) ? (row.Type, row.Value) switch
+        {
+            ("", "") => "",
+            ("", _) => $"{row.Name} = {row.Value}",
+            _ => $"{row.Name} = {row.Value}   ({row.Type})",
+        } : "";
+        SendMessageW(_variableTip, TTM_POP, 0, 0);
+        SendMessageW(_variableTip, TTM_SETMAXTIPWIDTH, 0, Scale(600));
+        var tool = VariableTool(text);
+        SendMessageW(_variableTip, TTM_UPDATETIPTEXTW, 0, ref tool);
+    }
+
+    private static void SizeVariableColumns(int width)
+    {
+        int name = (int)(width * _nameColumn), type = (int)(width * _typeColumn);
+        _sizingColumns = true;
+        foreach (var (index, size) in new[] { (0, name), (1, type), (2, width - name - type) })
+        {
+            var column = new HDITEMW { mask = HDI_WIDTH, cxy = size };
+            SendMessageW(_variableColumns, HDM_SETITEMW, index, ref column);
+        }
+        _sizingColumns = false;
+    }
+
+    // a divider was dragged: remember the new split and redraw the rows to match. every column
+    // keeps some room, so a divider can't be lost past the edge
+    private static void OnVariableColumnsNotification(IntPtr lParam)
+    {
+        if (Marshal.PtrToStructure<NMHDR>(lParam).code != HDN_ITEMCHANGEDW || _sizingColumns)
+            return;
+        GetClientRect(_variableColumns, out RECT client);
+        if (client.right > 0)
+        {
+            _nameColumn = Math.Clamp(ColumnRight(0) / (double)client.right, 0.05, 0.85);
+            _typeColumn = Math.Clamp((ColumnRight(1) - ColumnRight(0)) / (double)client.right, 0, 0.9 - _nameColumn);
+            SizeVariableColumns(client.right);
+        }
+        InvalidateRect(_variables, IntPtr.Zero, true);
+    }
+
+    private static int ColumnRight(int index)
+    {
+        var rect = new RECT();
+        SendMessageW(_variableColumns, HDM_GETITEMRECT, index, ref rect);
+        return rect.right;
+    }
+
+    // the tree draws the row, then this draws its cells over it
+    private static nint DrawVariableRow(IntPtr lParam)
+    {
+        var draw = Marshal.PtrToStructure<NMCUSTOMDRAW>(lParam);
+        if (draw.dwDrawStage == CDDS_PREPAINT)
+            return CDRF_NOTIFYITEMDRAW;
+        if (draw.dwDrawStage == CDDS_ITEMPREPAINT)
+            return CDRF_NOTIFYPOSTPAINT;
+        if (draw.dwDrawStage != CDDS_ITEMPOSTPAINT || !_rows.TryGetValue(draw.dwItemSpec, out var row))
+            return 0;
+
+        // the tree reads the item out of the rect it's given, and answers with where its text goes,
+        // past the indent, the arrow and the checkbox
+        long item = draw.dwItemSpec;
+        var label = new RECT { left = (int)item, top = (int)(item >> 32) };
+        SendMessageW(_variables, TVM_GETITEMRECT, 1, ref label);
+        GetClientRect(_variables, out RECT client);
+        bool nameOnly = row.Type.Length == 0 && row.Value.Length == 0;
+        // a name column narrower than the row's indent and checkbox pushes the cells right, not over them
+        int nameRight = nameOnly ? client.right : Math.Max(ColumnRight(0), label.left), typeRight = Math.Max(ColumnRight(1), nameRight);
+
+        IntPtr font = SelectObject(draw.hdc, row.Bold ? _treeBoldFont : _treeFont);
+        SetBkMode(draw.hdc, 1); // TRANSPARENT, so the row's highlight shows through
+        uint text = GetSysColor(8); // COLOR_WINDOWTEXT
+        DrawCell(draw, row.Name, label.left, nameRight, text);
+        if (!nameOnly)
+        {
+            DrawCell(draw, row.Type, nameRight, typeRight, 0x808080);
+            DrawCell(draw, row.Value, typeRight, client.right, text);
+        }
+        SelectObject(draw.hdc, font);
+        return 0;
+    }
+
+    private static void DrawCell(NMCUSTOMDRAW draw, string text, int left, int right, uint color)
+    {
+        var cell = new RECT { left = left + Scale(4), top = draw.rc.top, right = right - Scale(4), bottom = draw.rc.bottom };
+        if (text.Length == 0 || cell.right <= cell.left)
+            return;
+        SetTextColor(draw.hdc, color);
+        DrawTextW(draw.hdc, text, text.Length, ref cell, 0x20 | 0x4 | 0x800 | 0x8000); // DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX | DT_END_ELLIPSIS
+    }
+
     // checking an image adds it to the preview, and so does double-clicking its row. children
     // load the first time an item opens
-    private static void OnVariablesNotification(IntPtr lParam)
+    private static nint OnVariablesNotification(IntPtr lParam)
     {
         int code = Marshal.PtrToStructure<NMHDR>(lParam).code;
+        if (code == NM_CUSTOMDRAW)
+            return DrawVariableRow(lParam);
         if (code == NM_DBLCLK)
         {
             ToggleDoubleClicked();
-            return;
+            return 0;
         }
         if (code == TVN_ITEMCHANGEDW)
         {
@@ -280,28 +414,28 @@ internal static partial class Program
             var change = Marshal.PtrToStructure<NMTVITEMCHANGE>(lParam);
             uint before = change.uStateOld & TVIS_STATEIMAGEMASK, after = change.uStateNew & TVIS_STATEIMAGEMASK;
             if (_settingChecks || before == after)
-                return;
+                return 0;
             if (_checkNodes.TryGetValue(change.hItem, out VariableNode? checkedNode))
                 CheckPreview(checkedNode, after == Checked);
             else
                 SetCheckState(change.hItem, 0);
-            return;
+            return 0;
         }
         if (code == TVN_KEYDOWN)
         {
             OnVariablesKeyDown(lParam);
-            return;
+            return 0;
         }
         var notification = Marshal.PtrToStructure<NMTREEVIEWW>(lParam);
         if (code == TVN_SELCHANGEDW)
         {
             _selectedNode = _nodes.GetValueOrDefault(notification.itemNew.lParam);
-            return;
+            return 0;
         }
         if (code != TVN_ITEMEXPANDINGW || notification.action != TVE_EXPAND)
-            return;
+            return 0;
         if (!_nodes.TryGetValue(notification.itemNew.lParam, out VariableNode? node) || node.Loaded)
-            return;
+            return 0;
 
         node.Loaded = true;
         IntPtr item = notification.itemNew.hItem;
@@ -325,6 +459,7 @@ internal static partial class Program
                 InsertLocalValue(item, name, value, checkable: true, ChildPath(node.Name, name));
             }
         }
+        return 0;
     }
 
     private static async void LoadDebugChildren(IntPtr item, IFishboneDebugClientSession session, FishboneVariableHandle handle, string parent)

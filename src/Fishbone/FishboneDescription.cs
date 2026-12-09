@@ -62,7 +62,27 @@ public sealed record FishboneMember(
 /// <summary>One way to call a function, method or constructor.</summary>
 public sealed record FishboneSignature(
     IReadOnlyList<FishboneSignatureParameter> Parameters,
-    Type ReturnType);
+    Type ReturnType)
+{
+    /// <summary>Like <c>(double value, int digits = 0) -> double</c>. A void return leaves the arrow out.</summary>
+    public override string ToString()
+    {
+        string parameters = string.Join(", ", Parameters.Select(parameter =>
+            (parameter.Direction == ParameterDirection.In ? "" : parameter.Direction.ToString().ToLowerInvariant() + " ")
+            + $"{ReservedTypes.FriendlyName(parameter.Type)} {parameter.Name}"
+            + (parameter.HasDefault ? " = " + DefaultText(parameter.DefaultValue) : "")));
+        return ReturnType == typeof(void) ? $"({parameters})" : $"({parameters}) -> {ReservedTypes.FriendlyName(ReturnType)}";
+    }
+
+    private static string DefaultText(object? value) => value switch
+    {
+        null => "null",
+        string text => $"\"{text}\"",
+        bool flag => flag ? "true" : "false",
+        IFormattable number => number.ToString(null, System.Globalization.CultureInfo.InvariantCulture),
+        _ => value.ToString() ?? "",
+    };
+}
 
 /// <summary>A parameter of a <see cref="FishboneSignature"/>.</summary>
 /// <param name="Type">The parameter type. For out and ref parameters, the type without the reference.</param>
