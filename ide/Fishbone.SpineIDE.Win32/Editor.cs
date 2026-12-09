@@ -29,6 +29,9 @@ internal static partial class Program
         SCI_REPLACETARGET = 2194;
     private const int SCN_STYLENEEDED = 2000, SCN_CHARADDED = 2001, SCN_MODIFIED = 2008, SCN_MARGINCLICK = 2010,
         SCN_DWELLSTART = 2016, SCN_DWELLEND = 2017, STYLE_DEFAULT = 32;
+    private const uint SCI_BRACEHIGHLIGHT = 2351, SCI_BRACEBADLIGHT = 2352, SCI_STYLESETBOLD = 2053, SCI_STYLESETBACK = 2052,
+        SCI_ASSIGNCMDKEY = 2070;
+    private const int STYLE_BRACELIGHT = 34, STYLE_BRACEBAD = 35;
     private const int IndicatorDiagnostic = 8, IndicatorOccurrence = 9, AnalysisTimer = 1;
     private const uint SCI_INDICSETUNDER = 2510, SCI_INDICSETALPHA = 2523, SCI_INDICSETOUTLINEALPHA = 2558,
         SCI_WORDENDPOSITION = 2267, SCI_SETSEARCHFLAGS = 2198, SCI_SEARCHINTARGET = 2197, SCI_GETTARGETEND = 2193;
@@ -62,6 +65,14 @@ internal static partial class Program
         Sci(SCI_SETINDENT, IndentSize);
         Sci(SCI_SETUSETABS, 0);
         Sci(SCI_SETCARETLINEVISIBLE, 1);
+        // matching brackets bold on light blue, one with no partner red
+        Sci(SCI_STYLESETBOLD, STYLE_BRACELIGHT, 1);
+        Sci(SCI_STYLESETBACK, STYLE_BRACELIGHT, 0xFFE8C8);
+        Sci(SCI_STYLESETBOLD, STYLE_BRACEBAD, 1);
+        Sci(SCI_STYLESETFORE, STYLE_BRACEBAD, 0x0000E0);
+        // alt+up and alt+down move the selected lines
+        Sci(SCI_ASSIGNCMDKEY, 300 | (4 << 16), (nint)SCI_MOVESELECTEDLINESUP); // SCK_UP, SCMOD_ALT
+        Sci(SCI_ASSIGNCMDKEY, 301 | (4 << 16), (nint)SCI_MOVESELECTEDLINESDOWN); // SCK_DOWN
         Sci(SCI_SETCARETLINEBACK, 0xF5F5F5);
 
         Sci(SCI_SETMARGINTYPEN, MarginNumbers, 1); // SC_MARGIN_NUMBER
@@ -155,6 +166,7 @@ internal static partial class Program
             case SCN_UPDATEUI when (notification.updated & 0x3) != 0: // SC_UPDATE_CONTENT | SC_UPDATE_SELECTION
                 UpdateSignatureHelp();
                 HighlightOccurrences();
+                HighlightBraces();
                 break;
             case SCN_CALLTIPCLICK:
                 CycleOverload((int)notification.position);
@@ -330,6 +342,25 @@ internal static partial class Program
             Sci(SCI_INDICATORFILLRANGE, found, from - found);
         }
     }
+
+    // the bracket next to the caret and its partner, or red when it has none
+    private static void HighlightBraces()
+    {
+        int caret = (int)Sci(SCI_GETCURRENTPOS);
+        int brace = IsBrace(caret) ? caret : caret > 0 && IsBrace(caret - 1) ? caret - 1 : -1;
+        if (brace < 0)
+        {
+            Sci(SCI_BRACEHIGHLIGHT, -1, -1);
+            return;
+        }
+        int match = (int)Sci(SCI_BRACEMATCH, brace, 0);
+        if (match < 0)
+            Sci(SCI_BRACEBADLIGHT, brace);
+        else
+            Sci(SCI_BRACEHIGHLIGHT, brace, match);
+    }
+
+    private static bool IsBrace(int position) => Sci(SCI_GETCHARAT, position) is '(' or ')' or '{' or '}' or '[' or ']';
 
     private static void DedentClosingBrace()
     {

@@ -39,7 +39,23 @@ internal static partial class Program
         AppendMenuW(debug, MF_STRING, CommandBreakpoint, "Toggle &Breakpoint\tF9");
 
         IntPtr edit = CreatePopupMenu();
-        AppendMenuW(edit, MF_STRING, CommandToggleComment, "Toggle &Comment\tCtrl+/");
+        AppendMenuW(edit, MF_STRING, CommandUndo, "&Undo\tCtrl+Z");
+        AppendMenuW(edit, MF_STRING, CommandRedo, "&Redo\tCtrl+Y");
+        AppendMenuW(edit, MF_SEPARATOR, 0, null);
+        AppendMenuW(edit, MF_STRING, CommandCut, "Cu&t\tCtrl+X");
+        AppendMenuW(edit, MF_STRING, CommandCopy, "&Copy\tCtrl+C");
+        AppendMenuW(edit, MF_STRING, CommandPaste, "&Paste\tCtrl+V");
+        AppendMenuW(edit, MF_STRING, CommandSelectAll, "Select &All\tCtrl+A");
+        AppendMenuW(edit, MF_SEPARATOR, 0, null);
+        AppendMenuW(edit, MF_STRING, CommandFind, "&Find...\tCtrl+F");
+        AppendMenuW(edit, MF_STRING, CommandFindNext, "Find &Next\tF3");
+        AppendMenuW(edit, MF_STRING, CommandFindPrevious, "Find Pre&vious\tShift+F3");
+        AppendMenuW(edit, MF_STRING, CommandReplace, "R&eplace...\tCtrl+H");
+        AppendMenuW(edit, MF_STRING, CommandGoToLine, "&Go to Line...\tCtrl+G");
+        AppendMenuW(edit, MF_SEPARATOR, 0, null);
+        AppendMenuW(edit, MF_STRING, CommandToggleComment, "Toggle C&omment\tCtrl+/");
+        AppendMenuW(edit, MF_STRING, CommandMoveLineUp, "Move Line U&p\tAlt+Up");
+        AppendMenuW(edit, MF_STRING, CommandMoveLineDown, "Move Line Do&wn\tAlt+Down");
 
         IntPtr insert = CreatePopupMenu();
         int snippet = CommandSnippetFirst;
@@ -51,7 +67,7 @@ internal static partial class Program
                 AppendMenuW(insert, MF_STRING, snippet++, item.Name);
         }
         AppendMenuW(insert, MF_SEPARATOR, 0, null);
-        AppendMenuW(insert, MF_STRING, CommandBuiltIns, "&Browse built-ins...");
+        AppendMenuW(insert, MF_STRING, CommandBuiltIns, "&Browse built-ins...\tCtrl+.");
         AppendMenuW(insert, MF_STRING, CommandPlugins, "Manage &plugins...");
 
         IntPtr samples = CreatePopupMenu();
@@ -93,6 +109,19 @@ internal static partial class Program
             case CommandFullScreen: ShowFullScreen(); break;
             case CommandUncheckAll: UncheckAll(); break;
             case CommandToggleComment: ToggleComment(); break;
+            case CommandUndo: Sci(SCI_UNDO); break;
+            case CommandRedo: Sci(SCI_REDO); break;
+            case CommandCut: Sci(SCI_CUT); break;
+            case CommandCopy: Sci(SCI_COPY); break;
+            case CommandPaste: Sci(SCI_PASTE); break;
+            case CommandSelectAll: Sci(SCI_SELECTALL); break;
+            case CommandFind: OpenFind(replace: false); break;
+            case CommandReplace: OpenFind(replace: true); break;
+            case CommandFindNext: FindNext(down: true); break;
+            case CommandFindPrevious: FindNext(down: false); break;
+            case CommandGoToLine: OpenGoToLine(); break;
+            case CommandMoveLineUp: Sci(SCI_MOVESELECTEDLINESUP); break;
+            case CommandMoveLineDown: Sci(SCI_MOVESELECTEDLINESDOWN); break;
             case >= CommandSnippetFirst when command - CommandSnippetFirst < Snippets.Length:
                 InsertSnippet(Snippets[command - CommandSnippetFirst]);
                 break;

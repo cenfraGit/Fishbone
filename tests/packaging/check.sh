@@ -34,9 +34,9 @@ for framework in net8.0:8.0 net10.0:10.0; do
         for file in spineide/spineide.exe spineide/daphost/fishbone-dap.dll; do
             [ -f "$out/$file" ] || { echo "FAILED: $file is missing from the host's output" >&2; exit 1; }
         done
-        # SpineIDE is built for .NET 8 and runs on a newer one when 8 isn't installed
+        # SpineIDE is built for .NET 8 and runs on the newest runtime installed
         for config in spineide/spineide.runtimeconfig.json spineide/daphost/fishbone-dap.runtimeconfig.json; do
-            grep -q '"rollForward": "Major"' "$out/$config" || { echo "FAILED: $config doesn't roll forward" >&2; exit 1; }
+            grep -q '"rollForward": "LatestMajor"' "$out/$config" || { echo "FAILED: $config doesn't roll forward" >&2; exit 1; }
         done
     fi
 done

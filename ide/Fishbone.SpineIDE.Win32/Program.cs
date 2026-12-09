@@ -188,6 +188,21 @@ internal static partial class Program
                 continue;
             if (_builtInsWindow != 0 && IsDialogMessageW(_builtInsWindow, ref msg))
                 continue;
+            if (_findDialog != 0 && IsDialogMessageW(_findDialog, ref msg))
+                continue;
+            if (_goToInput != 0 && IsWindowVisible(_goToInput))
+            {
+                if (msg.message == WM_KEYDOWN && msg.hwnd == _goToInput && (int)msg.wParam is VK_RETURN or VK_ESCAPE)
+                {
+                    if ((int)msg.wParam == VK_RETURN)
+                        GoToTypedLine();
+                    else
+                        CloseGoToLine();
+                    continue;
+                }
+                if (msg.message == WM_LBUTTONDOWN && msg.hwnd != _goToInput)
+                    CloseGoToLine();
+            }
             if (msg.message == WM_KEYDOWN && msg.hwnd == _input && (int)msg.wParam == VK_RETURN)
             {
                 SubmitInput();
@@ -212,6 +227,12 @@ internal static partial class Program
 
     private static IntPtr WndProc(IntPtr hwnd, uint msg, IntPtr wParam, IntPtr lParam)
     {
+        // a registered message, so it can't be a case below
+        if (msg == _findMessage && _findMessage != 0)
+        {
+            OnFindMessage();
+            return 0;
+        }
         switch (msg)
         {
             case WM_SIZE:
@@ -299,6 +320,12 @@ internal static partial class Program
             VK_S when ctrl => CommandSave,
             // the '/' key on a us layout, or the one on the numpad, which is '/' on every layout
             VK_OEM_2 or VK_DIVIDE when ctrl && GetFocus() == _editor => CommandToggleComment,
+            0x46 when ctrl => CommandFind, // F
+            0x48 when ctrl => CommandReplace, // H
+            0x47 when ctrl => CommandGoToLine, // G
+            0x72 when shift => CommandFindPrevious, // F3
+            0x72 => CommandFindNext,
+            0xBE when ctrl => CommandBuiltIns, // the '.' key
             _ => null
         };
         if (command is not null)
