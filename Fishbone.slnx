@@ -7,6 +7,7 @@
     <Project Path="tests/Fishbone.Interpreter.Tests/Fishbone.Interpreter.Tests.csproj" />
     <Project Path="tests/Fishbone.Parser.Tests/Fishbone.Parser.Tests.csproj" />
     <Project Path="tests/Fishbone.Plugins.Halcon24111.Tests/Fishbone.Plugins.Halcon24111.Tests.csproj" />
+    <Project Path="tests/Fishbone.Plugins.Halcon26111.Tests/Fishbone.Plugins.Halcon26111.Tests.csproj" />
     <Project Path="tests/Fishbone.Plugins.OpenCV.Tests/Fishbone.Plugins.OpenCV.Tests.csproj" />
     <Project Path="tests/Fishbone.TestPlugin/Fishbone.TestPlugin.csproj" />
     <Project Path="tests/Fishbone.Tests/Fishbone.Tests.csproj" />
@@ -20,6 +21,7 @@
   </Folder>
   <Folder Name="/Plugins/">
     <Project Path="plugins/Fishbone.Plugins.Halcon24111/Fishbone.Plugins.Halcon24111.csproj" />
+    <Project Path="plugins/Fishbone.Plugins.Halcon26111/Fishbone.Plugins.Halcon26111.csproj" />
     <Project Path="plugins/Fishbone.Plugins.Math/Fishbone.Plugins.Math.csproj" />
     <Project Path="plugins/Fishbone.Plugins.OpenCV/Fishbone.Plugins.OpenCV.csproj" />
   </Folder>
