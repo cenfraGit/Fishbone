@@ -134,7 +134,7 @@ Fishbone uses DAP to allow users to set breakpoints, step through script lines a
 
 A plugin packages reusable builtins, values, types, etc. so that any script can use them without the host having to wire them up by hand. A plugin consists of a .NET class that implements `IFishbonePlugin`.
 
-All a plugin does is hook into an existing `FishboneConfiguration` and inject these builtins/values/types into that config. For example (taken directly from [Fishbone.Plugins.Math](https://github.com/cenfraGit/Fishbone/tree/main/plugins/Fishbone.Plugins.Math)):
+All a plugin does is hook into an existing `FishboneConfiguration` and inject these builtins/values/types into that config. For example (a shortened version of [Fishbone.Plugins.Math](https://github.com/cenfraGit/Fishbone/tree/main/plugins/Fishbone.Plugins.Math)):
 
 ```csharp
 namespace Fishbone.Plugins.Math;
