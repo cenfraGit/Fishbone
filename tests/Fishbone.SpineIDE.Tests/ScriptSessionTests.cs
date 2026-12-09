@@ -329,6 +329,8 @@ public class ScriptSessionTests
             Task.FromResult(new FishboneDebugVariable(expression, "", null, null, null, null));
         public Task<FishboneDebugCompletions?> GetCompletionsAsync(string expression, int caret, CancellationToken cancellationToken = default) =>
             Task.FromResult<FishboneDebugCompletions?>(null);
+        public Task<IReadOnlyList<FishboneDebugBuiltIn>> GetBuiltInsAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<FishboneDebugBuiltIn>>([]);
         public Task ContinueAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
         public Task PauseAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
         public Task StepIntoAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;

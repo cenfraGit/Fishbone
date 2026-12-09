@@ -22,7 +22,7 @@ internal static partial class Program
         WM_KEYDOWN = 0x100, WM_SYSKEYDOWN = 0x104, WM_COMMAND = 0x111, WM_TIMER = 0x113, WM_CTLCOLORSTATIC = 0x138, WM_DPICHANGED = 0x2E0, WM_APP_INVOKE = 0x8001;
     private const uint EM_SETSEL = 0xB1, EM_REPLACESEL = 0xC2, EM_SETLIMITTEXT = 0xC5, EM_SETCUEBANNER = 0x1501;
     private const int VK_RETURN = 0x0D, VK_ESCAPE = 0x1B, VK_SPACE = 0x20, VK_F5 = 0x74, VK_F9 = 0x78, VK_F10 = 0x79, VK_F11 = 0x7A,
-        VK_SHIFT = 0x10, VK_CONTROL = 0x11, VK_N = 0x4E, VK_O = 0x4F, VK_S = 0x53;
+        VK_SHIFT = 0x10, VK_CONTROL = 0x11, VK_N = 0x4E, VK_O = 0x4F, VK_S = 0x53, VK_DIVIDE = 0x6F, VK_OEM_2 = 0xBF;
     private const int RunButtonId = 1, DebugButtonId = 2, TopBarHeight = 32, InputHeight = 24, HeaderHeight = 22, Gap = 6;
 
     // the delegate has to stay referenced or the gc collects it while windows still calls it
@@ -118,10 +118,12 @@ internal static partial class Program
         EnableWindow(_input, false);
         // ICC_TREEVIEW_CLASSES registers the tree view class
         // ICC_BAR_CLASSES registers the status bar
-        var controls = new INITCOMMONCONTROLSEX { dwSize = (uint)Marshal.SizeOf<INITCOMMONCONTROLSEX>(), dwICC = 0x2 | 0x4 };
+        // ICC_LISTVIEW_CLASSES registers the column header over the tree
+        var controls = new INITCOMMONCONTROLSEX { dwSize = (uint)Marshal.SizeOf<INITCOMMONCONTROLSEX>(), dwICC = 0x1 | 0x2 | 0x4 };
         InitCommonControlsEx(ref controls);
         _variables = CreateChild("SysTreeView32", "",
-            WS_CHILD | WS_VISIBLE | WS_BORDER | TVS_HASBUTTONS | TVS_LINESATROOT | TVS_SHOWSELALWAYS | TVS_FULLROWSELECT, 0);
+            WS_CHILD | WS_VISIBLE | WS_BORDER | TVS_HASBUTTONS | TVS_LINESATROOT | TVS_SHOWSELALWAYS | TVS_FULLROWSELECT | TVS_NOHSCROLL, 0);
+        CreateVariableColumns();
         // the explorer look: arrows instead of plus boxes, and a full-row hover highlight
         SetWindowTheme(_variables, "Explorer", null);
         SendMessageW(_variables, TVM_SETEXTENDEDSTYLE, (nint)TVS_EX_DOUBLEBUFFER, (nint)TVS_EX_DOUBLEBUFFER);
@@ -166,8 +168,11 @@ internal static partial class Program
         double startupMs = (DateTime.Now - Process.GetCurrentProcess().StartTime).TotalMilliseconds;
         SetWindowTextW(_status, $"ready in {startupMs:F0} ms");
 
-        // loading plugins for completion touches disk, so do it before the first keystroke needs it
-        _ = Task.Run(() => _ = SpineConfiguration.Description);
+        ApplyPendingPlugins();
+        // loading plugins for completion touches disk, so do it before the first keystroke needs it.
+        // a host's script runs with the host's plugins, so a SpineIDE a host opened skips it
+        if (options.AttachPort is null)
+            _ = Task.Run(() => _ = SpineConfiguration.Description);
 
         // a host started us to debug its script, like RunDebuggableAsync does
         if (options.AttachPort is int port)
@@ -178,6 +183,26 @@ internal static partial class Program
 
         while (GetMessageW(out MSG msg, IntPtr.Zero, 0, 0) > 0)
         {
+            // the plugins window gets tab, enter and escape like a dialog, and none of the editor's shortcuts
+            if (_pluginsWindow != 0 && IsDialogMessageW(_pluginsWindow, ref msg))
+                continue;
+            if (_builtInsWindow != 0 && IsDialogMessageW(_builtInsWindow, ref msg))
+                continue;
+            if (_findDialog != 0 && IsDialogMessageW(_findDialog, ref msg))
+                continue;
+            if (_goToInput != 0 && IsWindowVisible(_goToInput))
+            {
+                if (msg.message == WM_KEYDOWN && msg.hwnd == _goToInput && (int)msg.wParam is VK_RETURN or VK_ESCAPE)
+                {
+                    if ((int)msg.wParam == VK_RETURN)
+                        GoToTypedLine();
+                    else
+                        CloseGoToLine();
+                    continue;
+                }
+                if (msg.message == WM_LBUTTONDOWN && msg.hwnd != _goToInput)
+                    CloseGoToLine();
+            }
             if (msg.message == WM_KEYDOWN && msg.hwnd == _input && (int)msg.wParam == VK_RETURN)
             {
                 SubmitInput();
@@ -189,6 +214,8 @@ internal static partial class Program
                 AddWatch();
                 continue;
             }
+            if (msg.message == WM_MOUSEMOVE && msg.hwnd == _variables)
+                OnVariablesMouseMove(msg.lParam);
             // F10 arrives as a system key
             if ((msg.message == WM_KEYDOWN || msg.message == WM_SYSKEYDOWN) && HandleKey((int)msg.wParam))
                 continue;
@@ -200,6 +227,12 @@ internal static partial class Program
 
     private static IntPtr WndProc(IntPtr hwnd, uint msg, IntPtr wParam, IntPtr lParam)
     {
+        // a registered message, so it can't be a case below
+        if (msg == _findMessage && _findMessage != 0)
+        {
+            OnFindMessage();
+            return 0;
+        }
         switch (msg)
         {
             case WM_SIZE:
@@ -253,7 +286,9 @@ internal static partial class Program
                 else if (from == _watchInput)
                     OnWatchInputNotification(Marshal.PtrToStructure<SCNotification>(lParam));
                 else if (from == _variables)
-                    OnVariablesNotification(lParam);
+                    return OnVariablesNotification(lParam);
+                else if (from == _variableColumns)
+                    OnVariableColumnsNotification(lParam);
                 return 0;
             case WM_APP_INVOKE:
                 while (_uiQueue.TryDequeue(out Action? action))
@@ -283,6 +318,14 @@ internal static partial class Program
             VK_O when ctrl => CommandOpen,
             VK_S when ctrl && shift => CommandSaveAs,
             VK_S when ctrl => CommandSave,
+            // the '/' key on a us layout, or the one on the numpad, which is '/' on every layout
+            VK_OEM_2 or VK_DIVIDE when ctrl && GetFocus() == _editor => CommandToggleComment,
+            0x46 when ctrl => CommandFind, // F
+            0x48 when ctrl => CommandReplace, // H
+            0x47 when ctrl => CommandGoToLine, // G
+            0x72 when shift => CommandFindPrevious, // F3
+            0x72 => CommandFindNext,
+            0xBE when ctrl => CommandBuiltIns, // the '.' key
             _ => null
         };
         if (command is not null)
@@ -315,22 +358,23 @@ internal static partial class Program
 
     // the monitor's dpi, 96 at 100% scale. sizes in this file are written for 96
     private static int _dpi = 96;
-    private static IntPtr _monoFont, _guiFont, _headerFont, _treeFont;
+    private static IntPtr _monoFont, _guiFont, _headerFont, _treeFont, _treeBoldFont;
 
     private static int Scale(int pixels) => pixels * _dpi / 96;
 
     // fonts and fixed sizes, for the current monitor
     private static void ApplyDpi()
     {
-        foreach (IntPtr font in new[] { _monoFont, _guiFont, _headerFont, _treeFont })
+        foreach (IntPtr font in new[] { _monoFont, _guiFont, _headerFont, _treeFont, _treeBoldFont })
             DeleteObject(font);
         _monoFont = CreateFontW(-Scale(16), 0, 0, 0, 400, 0, 0, 0, 1, 0, 0, 0, 0, "Consolas");
         _guiFont = CreateFontW(-Scale(12), 0, 0, 0, 400, 0, 0, 0, 1, 0, 0, 0, 0, "Segoe UI");
         _headerFont = CreateFontW(-Scale(12), 0, 0, 0, 600, 0, 0, 0, 1, 0, 0, 0, 0, "Segoe UI");
         _treeFont = CreateFontW(-Scale(14), 0, 0, 0, 400, 0, 0, 0, 1, 0, 0, 0, 0, "Segoe UI");
+        _treeBoldFont = CreateFontW(-Scale(14), 0, 0, 0, 600, 0, 0, 0, 1, 0, 0, 0, 0, "Segoe UI");
         foreach (IntPtr control in new[] { _output, _input })
             SendMessageW(control, WM_SETFONT, _monoFont, 1);
-        foreach (IntPtr control in _toolbar.Append(_status).Append(_fullScreenButton).Append(_uncheckAllButton))
+        foreach (IntPtr control in _toolbar.Append(_status).Append(_fullScreenButton).Append(_uncheckAllButton).Append(_variableColumns))
             SendMessageW(control, WM_SETFONT, _guiFont, 1);
         foreach (IntPtr control in new[] { _outputHeader, _previewHeader, _variablesHeader })
             SendMessageW(control, WM_SETFONT, _headerFont, 1);
@@ -453,7 +497,11 @@ internal static partial class Program
         int label = Scale(48), watchTop = variablesTop + header;
         MoveWindow(_watchLabel, rightX + indent, watchTop, label - indent, input, true);
         MoveWindow(_watchInput, rightX + label, watchTop, rightWidth - label, input, true);
-        MoveWindow(_variables, rightX, watchTop + input + Scale(2), rightWidth, height - watchTop - input - Scale(2), true);
+        // then the column header, then the tree
+        int columnsTop = watchTop + input + Scale(2), columnsHeight = Scale(24);
+        MoveWindow(_variableColumns, rightX, columnsTop, rightWidth, columnsHeight, true);
+        SizeVariableColumns(rightWidth);
+        MoveWindow(_variables, rightX, columnsTop + columnsHeight, rightWidth, height - columnsTop - columnsHeight, true);
 
         _columnsGap = new RECT { left = leftWidth, top = top, right = rightX, bottom = height };
         _editorGap = new RECT { left = 0, top = top + editorHeight, right = leftWidth, bottom = outputTop + header };

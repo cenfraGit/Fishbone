@@ -3,8 +3,9 @@
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <TargetFramework>net8.0</TargetFramework>
-    <!-- one build for every runtime: .NET 8 when it is there, otherwise the newest installed -->
-    <RollForward>Major</RollForward>
+    <!-- one build for every runtime: built for .NET 8, so it runs wherever 8 or newer is
+         installed, and runs on the newest one installed (a .NET 10 machine runs it on 10) -->
+    <RollForward>LatestMajor</RollForward>
     <AssemblyName>spineide</AssemblyName>
     <RootNamespace>SpineIDE.Win32</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>

@@ -116,6 +116,7 @@ internal static partial class Program
         Post(() =>
         {
             _remoteName = null;
+            _remoteBuiltIns = null;
             Sci(SCI_SETREADONLY, 0);
             UpdateTitle();
             EndExecution(outcome);
@@ -173,6 +174,8 @@ internal static partial class Program
     {
         FishboneDebugFrame? frame = snapshot.Frames.FirstOrDefault();
         ShowDebugVariables(frame, session);
+        if (_remoteName is not null && _remoteBuiltIns is null)
+            LoadRemoteBuiltIns(session);
         _paused = true;
         _atProgramExit = isProgramExit;
         UpdateToolbar();

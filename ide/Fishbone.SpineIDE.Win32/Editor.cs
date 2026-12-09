@@ -24,10 +24,17 @@ internal static partial class Program
         SCI_AUTOCSHOW = 2100, SCI_AUTOCSETIGNORECASE = 2115, SCI_AUTOCSETORDER = 2660, SCI_GETCHARAT = 2007,
         SCI_POSITIONFROMLINE = 2167, SCI_INDICSETSTYLE = 2080, SCI_INDICSETFORE = 2082, SCI_SETINDICATORCURRENT = 2500,
         SCI_INDICATORFILLRANGE = 2504, SCI_INDICATORCLEARRANGE = 2505, SCI_SETMOUSEDWELLTIME = 2264,
-        SCI_CALLTIPSHOW = 2200, SCI_CALLTIPCANCEL = 2201;
+        SCI_CALLTIPSHOW = 2200, SCI_CALLTIPCANCEL = 2201, SCI_GETSELECTIONSTART = 2143, SCI_SETSEL = 2160,
+        SCI_GETEOLMODE = 2030, SCI_GETSELECTIONEND = 2145, SCI_GETLINEENDPOSITION = 2136, SCI_SETTARGETRANGE = 2686,
+        SCI_REPLACETARGET = 2194;
     private const int SCN_STYLENEEDED = 2000, SCN_CHARADDED = 2001, SCN_MODIFIED = 2008, SCN_MARGINCLICK = 2010,
         SCN_DWELLSTART = 2016, SCN_DWELLEND = 2017, STYLE_DEFAULT = 32;
-    private const int IndicatorDiagnostic = 8, AnalysisTimer = 1;
+    private const uint SCI_BRACEHIGHLIGHT = 2351, SCI_BRACEBADLIGHT = 2352, SCI_STYLESETBOLD = 2053, SCI_STYLESETBACK = 2052,
+        SCI_ASSIGNCMDKEY = 2070;
+    private const int STYLE_BRACELIGHT = 34, STYLE_BRACEBAD = 35;
+    private const int IndicatorDiagnostic = 8, IndicatorOccurrence = 9, AnalysisTimer = 1;
+    private const uint SCI_INDICSETUNDER = 2510, SCI_INDICSETALPHA = 2523, SCI_INDICSETOUTLINEALPHA = 2558,
+        SCI_WORDENDPOSITION = 2267, SCI_SETSEARCHFLAGS = 2198, SCI_SEARCHINTARGET = 2197, SCI_GETTARGETEND = 2193;
     private const int SC_FOLDLEVELBASE = 0x400, SC_FOLDLEVELHEADERFLAG = 0x2000;
     private const byte StyleText = 0, StyleComment = 1, StyleKeyword = 2, StyleString = 3, StyleNumber = 4;
     private const int MarkerBreakpoint = 0, MarkerCurrentArrow = 1, MarkerCurrentLine = 2;
@@ -58,6 +65,14 @@ internal static partial class Program
         Sci(SCI_SETINDENT, IndentSize);
         Sci(SCI_SETUSETABS, 0);
         Sci(SCI_SETCARETLINEVISIBLE, 1);
+        // matching brackets bold on light blue, one with no partner red
+        Sci(SCI_STYLESETBOLD, STYLE_BRACELIGHT, 1);
+        Sci(SCI_STYLESETBACK, STYLE_BRACELIGHT, 0xFFE8C8);
+        Sci(SCI_STYLESETBOLD, STYLE_BRACEBAD, 1);
+        Sci(SCI_STYLESETFORE, STYLE_BRACEBAD, 0x0000E0);
+        // alt+up and alt+down move the selected lines
+        Sci(SCI_ASSIGNCMDKEY, 300 | (4 << 16), (nint)SCI_MOVESELECTEDLINESUP); // SCK_UP, SCMOD_ALT
+        Sci(SCI_ASSIGNCMDKEY, 301 | (4 << 16), (nint)SCI_MOVESELECTEDLINESDOWN); // SCK_DOWN
         Sci(SCI_SETCARETLINEBACK, 0xF5F5F5);
 
         Sci(SCI_SETMARGINTYPEN, MarginNumbers, 1); // SC_MARGIN_NUMBER
@@ -96,6 +111,13 @@ internal static partial class Program
         Sci(SCI_INDICSETSTYLE, IndicatorDiagnostic, 13); // INDIC_SQUIGGLEPIXMAP
         Sci(SCI_INDICSETFORE, IndicatorDiagnostic, 0x0000E0);
         Sci(SCI_SETMOUSEDWELLTIME, 500);
+
+        // the other places the word at the caret shows up get a soft gray box behind the text
+        Sci(SCI_INDICSETSTYLE, IndicatorOccurrence, 8); // INDIC_STRAIGHTBOX
+        Sci(SCI_INDICSETFORE, IndicatorOccurrence, 0x909090);
+        Sci(SCI_INDICSETALPHA, IndicatorOccurrence, 60);
+        Sci(SCI_INDICSETOUTLINEALPHA, IndicatorOccurrence, 0);
+        Sci(SCI_INDICSETUNDER, IndicatorOccurrence, 1);
     }
 
     private static void SetMarginWidths()
@@ -143,6 +165,8 @@ internal static partial class Program
                 break;
             case SCN_UPDATEUI when (notification.updated & 0x3) != 0: // SC_UPDATE_CONTENT | SC_UPDATE_SELECTION
                 UpdateSignatureHelp();
+                HighlightOccurrences();
+                HighlightBraces();
                 break;
             case SCN_CALLTIPCLICK:
                 CycleOverload((int)notification.position);
@@ -249,6 +273,94 @@ internal static partial class Program
         string indent = FishboneEditorIndentation.IndentForNewLine(GetLine(line - 1).TrimEnd('\r', '\n'), IndentSize);
         Sci(SCI_REPLACESEL, 0, Utf8(indent));
     }
+
+    // replaces the selection, lined up with the line it starts on
+    private static void InsertSnippet(FishboneSnippet snippet)
+    {
+        int start = (int)Sci(SCI_GETSELECTIONSTART);
+        string line = GetLine((int)Sci(SCI_LINEFROMPOSITION, start));
+        string indent = line[..(line.Length - line.TrimStart(' ', '\t').Length)];
+        string newLine = (int)Sci(SCI_GETEOLMODE) switch { 1 => "\r", 2 => "\n", _ => "\r\n" };
+
+        var (text, selectStart, selectLength) = FishboneSnippets.Place(snippet, indent, newLine);
+        Sci(SCI_REPLACESEL, 0, Utf8(text));
+        // positions are bytes, and the same as chars here: snippets and indents are plain ascii
+        Sci(SCI_SETSEL, start + selectStart, start + selectStart + selectLength);
+        SetFocus(_editor);
+    }
+
+    // the lines the selection touches, or the caret's line, then selects them
+    private static void ToggleComment()
+    {
+        int start = (int)Sci(SCI_GETSELECTIONSTART), end = (int)Sci(SCI_GETSELECTIONEND);
+        int firstLine = (int)Sci(SCI_LINEFROMPOSITION, start), lastLine = (int)Sci(SCI_LINEFROMPOSITION, end);
+        // a selection ending at the start of a line, like a few whole lines dragged over, leaves that line out
+        if (lastLine > firstLine && end == (int)Sci(SCI_POSITIONFROMLINE, lastLine))
+            lastLine--;
+
+        int from = (int)Sci(SCI_POSITIONFROMLINE, firstLine), to = (int)Sci(SCI_GETLINEENDPOSITION, lastLine);
+        string lines = string.Concat(Enumerable.Range(firstLine, lastLine - firstLine + 1).Select(GetLine));
+        lines = lines[..(lines.Length - (GetLine(lastLine).Length - GetLine(lastLine).TrimEnd('\r', '\n').Length))];
+
+        string toggled = FishboneEditorComments.ToggleLineComments(lines);
+        Sci(SCI_SETTARGETRANGE, from, to);
+        Sci(SCI_REPLACETARGET, -1, Utf8(toggled));
+        Sci(SCI_SETSEL, from, from + Encoding.UTF8.GetByteCount(toggled));
+        SetFocus(_editor);
+    }
+
+    // marks everywhere the word at the caret appears, as a whole word, or the selected text when it's
+    // on one line. case matters, like in fishbone
+    private static void HighlightOccurrences()
+    {
+        int length = (int)Sci(SCI_GETTEXTLENGTH);
+        Sci(SCI_SETINDICATORCURRENT, IndicatorOccurrence);
+        Sci(SCI_INDICATORCLEARRANGE, 0, length);
+
+        int start = (int)Sci(SCI_GETSELECTIONSTART), end = (int)Sci(SCI_GETSELECTIONEND);
+        int flags = 4; // SCFIND_MATCHCASE
+        if (start == end)
+        {
+            start = (int)Sci(SCI_WORDSTARTPOSITION, start, 1);
+            end = (int)Sci(SCI_WORDENDPOSITION, end, 1);
+            flags |= 2; // SCFIND_WHOLEWORD
+        }
+        if (start == end || Sci(SCI_LINEFROMPOSITION, start) != Sci(SCI_LINEFROMPOSITION, end))
+            return;
+        byte[] needle = GetEditorBytes()[start..end];
+        if (needle.All(b => b is (byte)' ' or (byte)'\t'))
+            return;
+
+        Sci(SCI_SETSEARCHFLAGS, flags);
+        for (int from = 0; ;)
+        {
+            Sci(SCI_SETTARGETRANGE, from, length);
+            int found = (int)Sci(SCI_SEARCHINTARGET, needle.Length, needle);
+            if (found < 0)
+                break;
+            from = (int)Sci(SCI_GETTARGETEND);
+            Sci(SCI_INDICATORFILLRANGE, found, from - found);
+        }
+    }
+
+    // the bracket next to the caret and its partner, or red when it has none
+    private static void HighlightBraces()
+    {
+        int caret = (int)Sci(SCI_GETCURRENTPOS);
+        int brace = IsBrace(caret) ? caret : caret > 0 && IsBrace(caret - 1) ? caret - 1 : -1;
+        if (brace < 0)
+        {
+            Sci(SCI_BRACEHIGHLIGHT, -1, -1);
+            return;
+        }
+        int match = (int)Sci(SCI_BRACEMATCH, brace, 0);
+        if (match < 0)
+            Sci(SCI_BRACEBADLIGHT, brace);
+        else
+            Sci(SCI_BRACEHIGHLIGHT, brace, match);
+    }
+
+    private static bool IsBrace(int position) => Sci(SCI_GETCHARAT, position) is '(' or ')' or '{' or '}' or '[' or ']';
 
     private static void DedentClosingBrace()
     {

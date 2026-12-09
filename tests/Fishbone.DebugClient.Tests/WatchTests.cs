@@ -86,6 +86,25 @@ public class WatchTests
     }
 
     [Fact]
+    public async Task BuiltIns_ListTheHostsNames_WithTheirSignatures()
+    {
+        var config = new FishboneConfiguration()
+            .AddBuiltIn("camera.grab", new Func<int, string>(index => ""))
+            .AddValue("job", 7);
+        await using var paused = await PausedSession.StartAsync([8], config);
+
+        IReadOnlyList<FishboneDebugBuiltIn> builtIns = await paused.Client.GetBuiltInsAsync(paused.Timeout);
+
+        FishboneDebugBuiltIn grab = Assert.Single(builtIns, builtIn => builtIn.Name == "camera.grab");
+        Assert.Equal("function", grab.Kind);
+        Assert.Equal("(int index) -> string", Assert.Single(grab.Signatures));
+        Assert.Contains(builtIns, builtIn => builtIn is { Name: "job", Kind: "value", Type: "int" });
+        // the namespace itself isn't listed, its members are
+        Assert.DoesNotContain(builtIns, builtIn => builtIn.Name == "camera");
+        Assert.Contains(builtIns, builtIn => builtIn.Name == "println");
+    }
+
+    [Fact]
     public async Task AClientThatGoesAwayWhilePaused_LetsAHostHeldAtTheEndFinish()
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
