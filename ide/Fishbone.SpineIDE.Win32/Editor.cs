@@ -25,7 +25,8 @@ internal static partial class Program
         SCI_POSITIONFROMLINE = 2167, SCI_INDICSETSTYLE = 2080, SCI_INDICSETFORE = 2082, SCI_SETINDICATORCURRENT = 2500,
         SCI_INDICATORFILLRANGE = 2504, SCI_INDICATORCLEARRANGE = 2505, SCI_SETMOUSEDWELLTIME = 2264,
         SCI_CALLTIPSHOW = 2200, SCI_CALLTIPCANCEL = 2201, SCI_GETSELECTIONSTART = 2143, SCI_SETSEL = 2160,
-        SCI_GETEOLMODE = 2030;
+        SCI_GETEOLMODE = 2030, SCI_GETSELECTIONEND = 2145, SCI_GETLINEENDPOSITION = 2136, SCI_SETTARGETRANGE = 2686,
+        SCI_REPLACETARGET = 2194;
     private const int SCN_STYLENEEDED = 2000, SCN_CHARADDED = 2001, SCN_MODIFIED = 2008, SCN_MARGINCLICK = 2010,
         SCN_DWELLSTART = 2016, SCN_DWELLEND = 2017, STYLE_DEFAULT = 32;
     private const int IndicatorDiagnostic = 8, AnalysisTimer = 1;
@@ -263,6 +264,26 @@ internal static partial class Program
         Sci(SCI_REPLACESEL, 0, Utf8(text));
         // positions are bytes, and the same as chars here: snippets and indents are plain ascii
         Sci(SCI_SETSEL, start + selectStart, start + selectStart + selectLength);
+        SetFocus(_editor);
+    }
+
+    // the lines the selection touches, or the caret's line, then selects them
+    private static void ToggleComment()
+    {
+        int start = (int)Sci(SCI_GETSELECTIONSTART), end = (int)Sci(SCI_GETSELECTIONEND);
+        int firstLine = (int)Sci(SCI_LINEFROMPOSITION, start), lastLine = (int)Sci(SCI_LINEFROMPOSITION, end);
+        // a selection ending at the start of a line, like a few whole lines dragged over, leaves that line out
+        if (lastLine > firstLine && end == (int)Sci(SCI_POSITIONFROMLINE, lastLine))
+            lastLine--;
+
+        int from = (int)Sci(SCI_POSITIONFROMLINE, firstLine), to = (int)Sci(SCI_GETLINEENDPOSITION, lastLine);
+        string lines = string.Concat(Enumerable.Range(firstLine, lastLine - firstLine + 1).Select(GetLine));
+        lines = lines[..(lines.Length - (GetLine(lastLine).Length - GetLine(lastLine).TrimEnd('\r', '\n').Length))];
+
+        string toggled = FishboneEditorComments.ToggleLineComments(lines);
+        Sci(SCI_SETTARGETRANGE, from, to);
+        Sci(SCI_REPLACETARGET, -1, Utf8(toggled));
+        Sci(SCI_SETSEL, from, from + Encoding.UTF8.GetByteCount(toggled));
         SetFocus(_editor);
     }
 

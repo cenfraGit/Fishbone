@@ -22,7 +22,7 @@ internal static partial class Program
         WM_KEYDOWN = 0x100, WM_SYSKEYDOWN = 0x104, WM_COMMAND = 0x111, WM_TIMER = 0x113, WM_CTLCOLORSTATIC = 0x138, WM_DPICHANGED = 0x2E0, WM_APP_INVOKE = 0x8001;
     private const uint EM_SETSEL = 0xB1, EM_REPLACESEL = 0xC2, EM_SETLIMITTEXT = 0xC5, EM_SETCUEBANNER = 0x1501;
     private const int VK_RETURN = 0x0D, VK_ESCAPE = 0x1B, VK_SPACE = 0x20, VK_F5 = 0x74, VK_F9 = 0x78, VK_F10 = 0x79, VK_F11 = 0x7A,
-        VK_SHIFT = 0x10, VK_CONTROL = 0x11, VK_N = 0x4E, VK_O = 0x4F, VK_S = 0x53;
+        VK_SHIFT = 0x10, VK_CONTROL = 0x11, VK_N = 0x4E, VK_O = 0x4F, VK_S = 0x53, VK_DIVIDE = 0x6F, VK_OEM_2 = 0xBF;
     private const int RunButtonId = 1, DebugButtonId = 2, TopBarHeight = 32, InputHeight = 24, HeaderHeight = 22, Gap = 6;
 
     // the delegate has to stay referenced or the gc collects it while windows still calls it
@@ -283,6 +283,8 @@ internal static partial class Program
             VK_O when ctrl => CommandOpen,
             VK_S when ctrl && shift => CommandSaveAs,
             VK_S when ctrl => CommandSave,
+            // the '/' key on a us layout, or the one on the numpad, which is '/' on every layout
+            VK_OEM_2 or VK_DIVIDE when ctrl && GetFocus() == _editor => CommandToggleComment,
             _ => null
         };
         if (command is not null)
