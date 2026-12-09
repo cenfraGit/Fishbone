@@ -25,6 +25,12 @@ public static class FishbonePluginLoader
             ? directory
             : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".fishbone", "plugins");
 
+    /// <summary>
+    /// A file that marks a plugin folder as removed. The loader skips the folder, and whoever
+    /// manages plugins deletes it once nothing has its files open.
+    /// </summary>
+    public const string RemoveMarkerFileName = ".remove";
+
     public static IReadOnlyList<string> LoadPlugins(string pluginsPath, FishboneConfiguration config)
     {
         var loaded = new List<string>();
@@ -34,7 +40,7 @@ public static class FishbonePluginLoader
 
         EnsureAssemblyResolverRegistered(pluginsPath);
 
-        foreach (var dir in Directory.EnumerateDirectories(pluginsPath))
+        foreach (var dir in PluginDirectories(pluginsPath))
         {
             foreach (var dll in Directory.EnumerateFiles(dir, "*.dll"))
             {
@@ -42,6 +48,11 @@ public static class FishbonePluginLoader
                 try
                 {
                     exportedTypes = Assembly.LoadFrom(dll).GetExportedTypes();
+                }
+                catch (BadImageFormatException) when (!IsAssembly(dll))
+                {
+                    // a native dll the plugin ships, like opencv's. it's for the plugin, not for us
+                    continue;
                 }
                 catch (Exception ex)
                 {
@@ -80,11 +91,30 @@ public static class FishbonePluginLoader
         return loaded;
     }
 
+    private static bool IsAssembly(string dll)
+    {
+        try
+        {
+            AssemblyName.GetAssemblyName(dll);
+            return true;
+        }
+        catch (BadImageFormatException)
+        {
+            return false;
+        }
+    }
+
+    // a folder starting with a dot holds something that isn't a plugin yet, like an update waiting
+    // to be swapped in, and a marked one is on its way out
+    private static IEnumerable<string> PluginDirectories(string pluginsPath) =>
+        Directory.EnumerateDirectories(pluginsPath)
+            .Where(dir => !Path.GetFileName(dir).StartsWith('.') && !File.Exists(Path.Combine(dir, RemoveMarkerFileName)));
+
     private static void EnsureAssemblyResolverRegistered(string pluginsPath)
     {
         lock (_sync)
         {
-            foreach (var dir in Directory.EnumerateDirectories(pluginsPath))
+            foreach (var dir in PluginDirectories(pluginsPath))
                 if (!_registeredPluginDirs.Contains(dir))
                     _registeredPluginDirs.Add(dir);
             if (_resolverRegistered)
