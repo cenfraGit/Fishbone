@@ -8,6 +8,7 @@
 // --------------------------------------------------------------------------------
 
 using Antlr4.Runtime;
+using Fishbone.Interpreter;
 using Fishbone.Parser;
 
 namespace Fishbone;
@@ -26,7 +27,9 @@ public enum FishboneSuggestionKind
     Constant,
     Property,
     Field,
-    Method
+    Method,
+    /// <summary>A namespace from dotted built-in names.</summary>
+    Namespace
 }
 
 /// <summary>One entry for a completion list.</summary>
@@ -76,26 +79,70 @@ public sealed partial class FishboneAnalysis
         IEnumerable<FishboneSuggestion> items;
         if (last >= 0 && tokens[last].Text == ".")
         {
-            if (TypeBefore(text, tokens, last) is not { } type)
+            if (NamespaceBefore(text, tokens, last) is { } path)
+                items = NamespaceSuggestions(path);
+            else if (TypeBefore(text, tokens, last) is { } type)
+                items = MemberSuggestions(type.Type, type.IsStatic);
+            else
                 return null;
-            items = MemberSuggestions(type.Type, type.IsStatic);
         }
         else
         {
             var (line, column) = LineAndColumn(text, start);
+            // a dotted name is offered through its namespace, one part at a time
             items = Keywords.Select(keyword => new FishboneSuggestion(keyword, FishboneSuggestionKind.Keyword))
                 .Concat(VisibleAt(line, column).Select(variable => new FishboneSuggestion(variable.Name,
                     variable.Parameters is null ? FishboneSuggestionKind.Variable : FishboneSuggestionKind.Function)))
-                .Concat(_description.Symbols.Select(symbol => new FishboneSuggestion(symbol.Name, symbol.Kind switch
-                {
-                    FishboneSymbolKind.Value => FishboneSuggestionKind.Value,
-                    FishboneSymbolKind.Function => FishboneSuggestionKind.Function,
-                    FishboneSymbolKind.Type => FishboneSuggestionKind.Type,
-                    _ => FishboneSuggestionKind.Constant
-                })));
+                .Concat(_description.Symbols
+                    .Where(symbol => !symbol.Name.Contains('.'))
+                    .Select(symbol => new FishboneSuggestion(symbol.Name, SuggestionKind(symbol.Kind))));
         }
 
         return Completions(start, prefix, items);
+    }
+
+    private static FishboneSuggestionKind SuggestionKind(FishboneSymbolKind kind) => kind switch
+    {
+        FishboneSymbolKind.Value => FishboneSuggestionKind.Value,
+        FishboneSymbolKind.Function => FishboneSuggestionKind.Function,
+        FishboneSymbolKind.Type => FishboneSuggestionKind.Type,
+        FishboneSymbolKind.Namespace => FishboneSuggestionKind.Namespace,
+        _ => FishboneSuggestionKind.Constant
+    };
+
+    // what's directly in a namespace, by the part of the name after it
+    private IEnumerable<FishboneSuggestion> NamespaceSuggestions(string path) =>
+        _description.Symbols
+            .Where(symbol => symbol.Name.Length > path.Length + 1 && symbol.Name.StartsWith(path + ".", StringComparison.Ordinal)
+                && symbol.Name.IndexOf('.', path.Length + 1) < 0)
+            .Select(symbol => new FishboneSuggestion(symbol.Name[(path.Length + 1)..], SuggestionKind(symbol.Kind)));
+
+    // the namespace a.b when the tokens before tokens[dot] are a.b and a is the configuration's
+    // namespace there, not a script name
+    private string? NamespaceBefore(string text, List<IToken> tokens, int dot)
+    {
+        if (ChainStart(tokens, dot) is not (>= 0 and var first))
+            return null;
+        string root = tokens[first].Text;
+        var (line, column) = LineAndColumn(text, tokens[first].StartIndex);
+        if (_assigned.Contains(root) || VisibleAt(line, column).Any(variable => variable.Name == root))
+            return null;
+        string path = string.Concat(tokens.Skip(first).Take(dot - first).Select(token => token.Text));
+        return _symbols.TryGetValue(path, out var symbol) && symbol.Kind == FishboneSymbolKind.Namespace ? path : null;
+    }
+
+    // where the chain of names and dots before tokens[dot] starts, like result.Items. it has to
+    // start the expression or follow an operator, not a ')'. -1 when it isn't such a chain
+    private static int ChainStart(List<IToken> tokens, int dot)
+    {
+        int first = dot - 1;
+        if (first < 0)
+            return -1;
+        while (first >= 2 && tokens[first].Type == FishboneLexer.ID && tokens[first - 1].Text == "." && tokens[first - 2].Type == FishboneLexer.ID)
+            first -= 2;
+        if (tokens[first].Type != FishboneLexer.ID || (first > 0 && tokens[first - 1].Text is "." or ")" or "]"))
+            return -1;
+        return first;
     }
 
     /// <summary>
@@ -148,14 +195,7 @@ public sealed partial class FishboneAnalysis
         int start = caret, last = tokens.Count - 1;
         if (last >= 0 && tokens[last].Type == FishboneLexer.ID && tokens[last].StopIndex + 1 == caret)
             start = tokens[last--].StartIndex;
-        if (last < 1 || tokens[last].Text != ".")
-            return null;
-
-        // back over name, dot, name. it has to start the expression or follow an operator, not a ')'
-        int first = last - 1;
-        while (first >= 2 && tokens[first].Type == FishboneLexer.ID && tokens[first - 1].Text == "." && tokens[first - 2].Type == FishboneLexer.ID)
-            first -= 2;
-        if (tokens[first].Type != FishboneLexer.ID || (first > 0 && tokens[first - 1].Text is "." or ")" or "]"))
+        if (last < 1 || tokens[last].Text != "." || ChainStart(tokens, last) is not (>= 0 and var first))
             return null;
 
         object? value;
@@ -167,7 +207,9 @@ public sealed partial class FishboneAnalysis
         {
             return null;
         }
-        return value is null ? null : Completions(start, expression[start..caret], MemberSuggestions(value.GetType(), false));
+        // a namespace kept in a variable, like let t = camera.tools
+        var items = value is FishboneNamespace ns ? NamespaceSuggestions(ns.Name) : value is null ? null : MemberSuggestions(value.GetType(), false);
+        return items is null ? null : Completions(start, expression[start..caret], items);
     }
 
     private IEnumerable<FishboneSuggestion> MemberSuggestions(Type type, bool isStatic) =>
@@ -233,7 +275,14 @@ public sealed partial class FishboneAnalysis
 
         string name = tokens[open - 1].Text;
         IReadOnlyList<FishboneSignature>? signatures;
-        if (open >= 2 && tokens[open - 2].Text == ".")
+        if (open >= 2 && tokens[open - 2].Text == "." && NamespaceBefore(text, tokens, open - 2) is { } path
+            && _symbols.TryGetValue($"{path}.{name}", out var inNamespace))
+        {
+            // a dotted built-in, named in full like the call errors name it
+            name = $"{path}.{name}";
+            signatures = inNamespace.Signatures;
+        }
+        else if (open >= 2 && tokens[open - 2].Text == ".")
         {
             // a method: its overloads on the type of what's before the dot
             signatures = TypeBefore(text, tokens, open - 2) is { } type

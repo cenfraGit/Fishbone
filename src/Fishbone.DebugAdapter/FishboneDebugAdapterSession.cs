@@ -277,6 +277,7 @@ public sealed class FishboneDebugAdapterSession :
                 FishboneSuggestionKind.Method => CompletionItemType.Method,
                 FishboneSuggestionKind.Property => CompletionItemType.Property,
                 FishboneSuggestionKind.Field => CompletionItemType.Field,
+                FishboneSuggestionKind.Namespace => CompletionItemType.Module,
                 _ => CompletionItemType.Variable
             },
             Start = completions.Start + 1,
