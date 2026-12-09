@@ -85,6 +85,16 @@ public class DottedBuiltInTests
         Assert.IsType<StringBuilder>(Run("let r = text.Builder();", config));
     }
 
+    [Theory]
+    [InlineData("let r = camera.Members;")]
+    [InlineData("let r = camera.Name;")]
+    [InlineData("let r = camera.GetType();")]
+    public void ANamespacesOwnMembers_CantBeReached(string code)
+    {
+        var error = Assert.ThrowsAny<FishboneRuntimeException>(() => Run(code));
+        Assert.Contains("Namespace 'camera' has no member", error.Message);
+    }
+
     [Fact]
     public void ANamespaceShowsAsItsName()
     {
@@ -104,6 +114,15 @@ public class DottedBuiltInTests
     public void EveryPartMustBeAnIdentifier(string name)
     {
         Assert.Throws<ArgumentException>(() => new FishboneConfiguration().AddBuiltIn(name, 1));
+    }
+
+    [Fact]
+    public void APlainName_KeepsTheOldRules()
+    {
+        var config = new FishboneConfiguration().AddBuiltIn("my-func", 1);
+
+        Assert.Equal(1, config.BuiltIns["my-func"]);
+        Assert.Throws<ArgumentException>(() => new FishboneConfiguration().AddBuiltIn("int", 1));
     }
 
     [Theory]
