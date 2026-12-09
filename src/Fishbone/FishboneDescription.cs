@@ -19,7 +19,12 @@ public enum FishboneSymbolKind
     /// <summary>A registered .NET type, called to construct it.</summary>
     Type,
     /// <summary>Any other built-in, like a number or an object.</summary>
-    Constant
+    Constant,
+    /// <summary>
+    /// A namespace made by dotted built-in names, like <c>camera</c> or <c>camera.tools</c>.
+    /// Its members are the symbols whose name continues it.
+    /// </summary>
+    Namespace
 }
 
 public enum FishboneMemberKind
@@ -73,16 +78,26 @@ public sealed class FishboneDescription
 {
     internal FishboneDescription(FishboneConfiguration configuration)
     {
-        // a value shadows a built-in with the same name, so it's the one a script sees. a null
-        // has no type of its own, so it's described as an object
+        // fails the same way a run would, on a name that's both a namespace and a built-in
+        configuration.ScriptBuiltIns();
+
+        // a value shadows a built-in with the same name, so it's the one a script sees. for a
+        // dotted name that's the namespace at its root. a null has no type of its own, so it's
+        // described as an object
+        var builtIns = configuration.BuiltIns
+            .Where(entry => !configuration.Values.ContainsKey(entry.Key.Split('.')[0]))
+            .ToArray();
+        var namespaces = builtIns
+            .SelectMany(entry => NamespacesOf(entry.Key))
+            .Distinct()
+            .Select(name => new FishboneSymbol(name, FishboneSymbolKind.Namespace, typeof(object), []));
         Symbols = configuration.Values
             // a registered type stays a type when it comes in as a value, the way the interpreter treats it
             .Select(entry => entry.Value is RegisteredType registered
                 ? DescribeBuiltIn(entry.Key, registered)
                 : new FishboneSymbol(entry.Key, FishboneSymbolKind.Value, entry.Value?.GetType() ?? typeof(object), []))
-            .Concat(configuration.BuiltIns
-                .Where(entry => !configuration.Values.ContainsKey(entry.Key))
-                .Select(entry => DescribeBuiltIn(entry.Key, entry.Value)))
+            .Concat(builtIns.Select(entry => DescribeBuiltIn(entry.Key, entry.Value)))
+            .Concat(namespaces)
             .ToArray();
         ConvertedTypes = configuration.TypeConverters
             .Where(entry => entry.Value.FromNet is not null)
@@ -104,6 +119,13 @@ public sealed class FishboneDescription
         ReflectionCache.ListMembers(type, isStatic)
             .Select(member => DescribeMember(member.Name, member.Lookup))
             .ToArray();
+
+    // a.b.c is in namespaces a and a.b
+    private static IEnumerable<string> NamespacesOf(string name)
+    {
+        for (int dot = name.IndexOf('.'); dot >= 0; dot = name.IndexOf('.', dot + 1))
+            yield return name[..dot];
+    }
 
     private static FishboneSymbol DescribeBuiltIn(string name, object? value) => value switch
     {
