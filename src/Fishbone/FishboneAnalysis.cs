@@ -255,13 +255,29 @@ public sealed partial class FishboneAnalysis
             leftFunction |= scope.IsFunction;
         }
 
-        return _symbols.TryGetValue(name, out var symbol) ? symbol.Kind switch
-        {
-            FishboneSymbolKind.Value or FishboneSymbolKind.Constant => new Fact(symbol.Type, false, true),
-            FishboneSymbolKind.Type => new Fact(symbol.Type, true, true),
-            _ => null
-        } : null;
+        return _symbols.TryGetValue(name, out var symbol) ? SymbolFact(symbol) : null;
     }
+
+    private static Fact? SymbolFact(FishboneSymbol symbol) => symbol.Kind switch
+    {
+        FishboneSymbolKind.Value or FishboneSymbolKind.Constant => new Fact(symbol.Type, false, true),
+        FishboneSymbolKind.Type => new Fact(symbol.Type, true, true),
+        _ => null
+    };
+
+    // the dotted name a.b.c when a is the configuration's namespace, not a script name
+    private string? NamespacePath(AstNode node, long at)
+    {
+        if (node is MemberAccessNode member)
+            return NamespacePath(member.Target, at) is { } path ? $"{path}.{member.MemberName}" : null;
+        return node is IdentifierNode identifier && IsNamespace(identifier.Name)
+            && !_assigned.Contains(identifier.Name) && !IsDeclared(identifier.Name, Innermost(at))
+            ? identifier.Name
+            : null;
+    }
+
+    private bool IsNamespace(string name) =>
+        _symbols.TryGetValue(name, out var symbol) && symbol.Kind == FishboneSymbolKind.Namespace;
 
     // --------------------------------------------------------------------------------
     // types
@@ -338,6 +354,15 @@ public sealed partial class FishboneAnalysis
 
     private Fact? Call(CallNode call, long at)
     {
+        // past the namespace, like camera.version.ToUpper(), it's a method on a value again
+        if (call.Callee is MemberAccessNode inNamespace && NamespacePath(inNamespace, at) is { } path
+            && _symbols.TryGetValue(path, out var called))
+        {
+            return called.Kind == FishboneSymbolKind.Type ? Exact(called.Type)
+                : called.Kind == FishboneSymbolKind.Function ? Returned(called.Signatures.Select(signature => signature.ReturnType))
+                : null;
+        }
+
         if (call.Callee is MemberAccessNode member)
         {
             if (TypeOf(member.Target, at) is not { } target)
@@ -382,6 +407,9 @@ public sealed partial class FishboneAnalysis
 
     private Fact? Member(MemberAccessNode member, long at)
     {
+        if (NamespacePath(member, at) is { } path && _symbols.TryGetValue(path, out var symbol))
+            return SymbolFact(symbol);
+
         if (TypeOf(member.Target, at) is not { } target)
             return null;
         var lookup = ReflectionCache.ResolveMember(target.Type, member.MemberName, target.IsStatic);
@@ -419,6 +447,17 @@ public sealed partial class FishboneAnalysis
             int endColumn = member.EndLine == 0 ? member.Column + 1 : member.EndColumn;
             _diagnostics.Add(new(member.Line, member.Column, endLine, endColumn,
                 $"Type '{target.Type.Name}' does not have a public member named '{member.MemberName}'."));
+        }
+
+        if (node is MemberAccessNode inNamespace
+            && NamespacePath(inNamespace.Target, Start(inNamespace)) is { } path
+            && IsNamespace(path)
+            && !_symbols.ContainsKey($"{path}.{inNamespace.MemberName}"))
+        {
+            int endLine = inNamespace.EndLine == 0 ? inNamespace.Line : inNamespace.EndLine;
+            int endColumn = inNamespace.EndLine == 0 ? inNamespace.Column + 1 : inNamespace.EndColumn;
+            _diagnostics.Add(new(inNamespace.Line, inNamespace.Column, endLine, endColumn,
+                $"Namespace '{path}' has no member '{inNamespace.MemberName}'."));
         }
 
         foreach (var child in Children(node))

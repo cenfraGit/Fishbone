@@ -86,7 +86,7 @@ public sealed class FishboneProgram
             return env;
 
         // seed the environment from the config
-        foreach (var builtIn in configuration.BuiltIns)
+        foreach (var builtIn in configuration.ScriptBuiltIns())
             env.AddBuiltIn(builtIn.Key, builtIn.Value);
 
         foreach (var val in configuration.Values)

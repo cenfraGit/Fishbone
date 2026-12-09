@@ -104,13 +104,63 @@ public class FishboneConfiguration
     /// </summary>
     public FishboneDescription Describe() => new(this);
 
-    /// <summary>Binds an ambient built-in (function, value, or registered type) under a name.</summary>
+    /// <summary>
+    /// Binds an ambient built-in (function, value, or registered type) under a name. A dotted name
+    /// like <c>camera.tools.scale</c> puts it in a namespace, and scripts call it by that
+    /// full name. Each part of a dotted name must be an identifier.
+    /// </summary>
     public FishboneConfiguration AddBuiltIn(string name, object value)
     {
-        ReservedTypes.ThrowIfReserved(name);
+        ThrowIfBadName(name);
         BuiltIns[name] = value;
         return this;
     }
+
+    private static void ThrowIfBadName(string name)
+    {
+        if (!name.Contains('.'))
+        {
+            ReservedTypes.ThrowIfReserved(name);
+            return;
+        }
+
+        foreach (string part in name.Split('.'))
+        {
+            ReservedTypes.ThrowIfReserved(part);
+            // a part that doesn't lex as an identifier could never be reached from a script
+            if (part.Length == 0 || !(char.IsAsciiLetter(part[0]) || part[0] == '_')
+                || !part.All(c => char.IsAsciiLetterOrDigit(c) || c == '_') || FishboneAnalysis.Keywords.Contains(part))
+                throw new ArgumentException($"'{part}' in '{name}' is not an identifier.", nameof(name));
+        }
+    }
+
+    // the built-ins as a script sees them. a dotted name a.b.c becomes namespace a, holding
+    // namespace b, holding c. a name can't be both a namespace and a built-in of its own
+    internal Dictionary<string, object> ScriptBuiltIns()
+    {
+        var result = BuiltIns.Where(entry => !entry.Key.Contains('.')).ToDictionary(StringComparer.Ordinal);
+
+        // sorted, so a.b comes before a.b.c and a clash is always reported the same way
+        foreach (var (name, value) in BuiltIns.Where(entry => entry.Key.Contains('.')).OrderBy(entry => entry.Key, StringComparer.Ordinal))
+        {
+            string[] parts = name.Split('.');
+            var members = result;
+            for (int i = 0; i < parts.Length - 1; i++)
+            {
+                if (!members.TryGetValue(parts[i], out var member))
+                    members[parts[i]] = member = new FishboneNamespace(string.Join('.', parts[..(i + 1)]));
+                if (member is not FishboneNamespace inner)
+                    throw NamespaceClash(string.Join('.', parts[..(i + 1)]));
+                members = inner.Members;
+            }
+            if (!members.TryAdd(parts[^1], value))
+                throw NamespaceClash(name);
+        }
+        return result;
+    }
+
+    private static FishboneConfigurationException NamespaceClash(string name) =>
+        new($"'{name}' is both a namespace and a built-in of its own.", [name]);
 
     /// <summary>
     /// Pre-seeds a script variable. The value shows up in the debugger's variables view and the
@@ -157,7 +207,7 @@ public class FishboneConfiguration
     public FishboneConfiguration AddType(Type type, string? name = null)
     {
         name ??= type.Name;
-        ReservedTypes.ThrowIfReserved(name);
+        ThrowIfBadName(name);
         BuiltIns[name] = new RegisteredType(type);
         return this;
     }

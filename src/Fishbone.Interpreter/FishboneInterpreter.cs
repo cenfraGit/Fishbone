@@ -196,6 +196,8 @@ public class FishboneInterpreter
         var target = Evaluate(env, node.Target);
         if (target is null)
             throw new FishboneRuntimeException($"Cannot assign member '{node.MemberName}' on null.");
+        if (target is FishboneNamespace ns)
+            throw new FishboneRuntimeException($"Cannot assign '{node.MemberName}' in namespace '{ns.Name}'. Namespaces are read-only.");
 
         var value = Evaluate(env, node.Value);
 
@@ -765,8 +767,25 @@ public class FishboneInterpreter
     {
         var callee = Evaluate(env, node.Callee);
         // errors name what the script called, not the .net method behind it (Invoke, ReadImage)
-        return EvaluateCall(env, callee, node.Arguments, node.Callee is IdentifierNode identifier ? identifier.Name : null);
+        string? name = node.Callee switch
+        {
+            IdentifierNode identifier => identifier.Name,
+            MemberAccessNode member when StartsAtNamespace(env, member) => DottedName(member),
+            _ => null
+        };
+        return EvaluateCall(env, callee, node.Arguments, name);
     }
+
+    // a.b.c where a is a namespace. only names and dots lead there, so it's never a call or an index
+    private static bool StartsAtNamespace(FishboneEnvironment env, AstNode node) => node switch
+    {
+        IdentifierNode identifier => env.TryGetValue(identifier.Name, out var value) && value is FishboneNamespace,
+        MemberAccessNode member => StartsAtNamespace(env, member.Target),
+        _ => false
+    };
+
+    private static string DottedName(AstNode node) =>
+        node is MemberAccessNode member ? $"{DottedName(member.Target)}.{member.MemberName}" : ((IdentifierNode)node).Name;
 
     internal object EvaluateCall(FishboneEnvironment env, object callee, IReadOnlyList<ArgumentNode> argumentNodes, string? name = null)
     {
@@ -1589,7 +1608,9 @@ public class FishboneInterpreter
 
     internal object EvaluateMemberAccessNode(FishboneEnvironment env,  MemberAccessNode node)
     {
-        if (!_enableMemberAccess)
+        // a namespace isn't reflection, so it works even with member access disabled. anything
+        // reached through it still isn't, which is why the flag is checked again below
+        if (!_enableMemberAccess && !StartsAtNamespace(env, node.Target))
             throw new FishboneRuntimeException(
                 $"Member access ('.{node.MemberName}') is disabled by the host configuration.");
 
@@ -1599,6 +1620,15 @@ public class FishboneInterpreter
         var target = Evaluate(env, node.Target);
         if (target is null)
             throw new FishboneRuntimeException($"Cannot access member '{node.MemberName}' on null.");
+
+        if (target is FishboneNamespace ns)
+            return ns.Members.TryGetValue(node.MemberName, out var namespaceMember)
+                ? namespaceMember
+                : throw new FishboneRuntimeException($"Namespace '{ns.Name}' has no member '{node.MemberName}'.");
+
+        if (!_enableMemberAccess)
+            throw new FishboneRuntimeException(
+                $"Member access ('.{node.MemberName}') is disabled by the host configuration.");
 
         // if the target is a registered type, we're either trying to
         // access a static member or enum value (also static)
