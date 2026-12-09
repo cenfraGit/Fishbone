@@ -20,6 +20,7 @@
     <Project Path="ide/Fishbone.SpineIDE.Win32/Fishbone.SpineIDE.Win32.csproj" />
   </Folder>
   <Folder Name="/Plugins/">
+    <Project Path="plugins/Fishbone.Plugins.Dotnet/Fishbone.Plugins.Dotnet.csproj" />
     <Project Path="plugins/Fishbone.Plugins.Halcon24111/Fishbone.Plugins.Halcon24111.csproj" />
     <Project Path="plugins/Fishbone.Plugins.Halcon26111/Fishbone.Plugins.Halcon26111.csproj" />
     <Project Path="plugins/Fishbone.Plugins.Math/Fishbone.Plugins.Math.csproj" />

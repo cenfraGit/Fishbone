@@ -25,6 +25,7 @@
     <!-- copied into a temp plugins folder by FishbonePluginLoaderTests, never used directly -->
     <ProjectReference Include="..\Fishbone.TestPlugin\Fishbone.TestPlugin.csproj" />
     <ProjectReference Include="..\..\plugins\Fishbone.Plugins.Math\Fishbone.Plugins.Math.csproj" />
+    <ProjectReference Include="..\..\plugins\Fishbone.Plugins.Dotnet\Fishbone.Plugins.Dotnet.csproj" />
   </ItemGroup>
 
   <ItemGroup>

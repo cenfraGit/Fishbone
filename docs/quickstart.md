@@ -224,7 +224,9 @@ In SpineIDE, **Insert > Manage plugins...** installs, updates and removes the `F
 
 **Insert > Browse built-ins...** lists every name a script has in scope, with the arguments each overload takes. While a host's script is attached it lists the host's names instead.
 
-The plugins in this repo are [Math](https://github.com/cenfraGit/Fishbone/tree/main/plugins/Fishbone.Plugins.Math), [OpenCV](https://github.com/cenfraGit/Fishbone/tree/main/plugins/Fishbone.Plugins.OpenCV), [Halcon24111](https://github.com/cenfraGit/Fishbone/tree/main/plugins/Fishbone.Plugins.Halcon24111) and [Halcon26111](https://github.com/cenfraGit/Fishbone/tree/main/plugins/Fishbone.Plugins.Halcon26111).
+The plugins in this repo are [Math](https://github.com/cenfraGit/Fishbone/tree/main/plugins/Fishbone.Plugins.Math), [Dotnet](https://github.com/cenfraGit/Fishbone/tree/main/plugins/Fishbone.Plugins.Dotnet), [OpenCV](https://github.com/cenfraGit/Fishbone/tree/main/plugins/Fishbone.Plugins.OpenCV), [Halcon24111](https://github.com/cenfraGit/Fishbone/tree/main/plugins/Fishbone.Plugins.Halcon24111) and [Halcon26111](https://github.com/cenfraGit/Fishbone/tree/main/plugins/Fishbone.Plugins.Halcon26111).
+
+`Fishbone.Plugins.Dotnet` puts every public type of the .NET runtime into a script under its full name, so `System.IO.File.ReadAllText(path)` or `System.Net.Sockets.TcpClient("127.0.0.1", port)` just work. Generic types like `List<T>` and nested types are left out, since a script can't name them. It gives scripts files, network and processes, so only add it where the scripts are trusted.
 
 ---
 
