@@ -118,10 +118,12 @@ internal static partial class Program
         EnableWindow(_input, false);
         // ICC_TREEVIEW_CLASSES registers the tree view class
         // ICC_BAR_CLASSES registers the status bar
-        var controls = new INITCOMMONCONTROLSEX { dwSize = (uint)Marshal.SizeOf<INITCOMMONCONTROLSEX>(), dwICC = 0x2 | 0x4 };
+        // ICC_LISTVIEW_CLASSES registers the column header over the tree
+        var controls = new INITCOMMONCONTROLSEX { dwSize = (uint)Marshal.SizeOf<INITCOMMONCONTROLSEX>(), dwICC = 0x1 | 0x2 | 0x4 };
         InitCommonControlsEx(ref controls);
         _variables = CreateChild("SysTreeView32", "",
-            WS_CHILD | WS_VISIBLE | WS_BORDER | TVS_HASBUTTONS | TVS_LINESATROOT | TVS_SHOWSELALWAYS | TVS_FULLROWSELECT, 0);
+            WS_CHILD | WS_VISIBLE | WS_BORDER | TVS_HASBUTTONS | TVS_LINESATROOT | TVS_SHOWSELALWAYS | TVS_FULLROWSELECT | TVS_NOHSCROLL, 0);
+        CreateVariableColumns();
         // the explorer look: arrows instead of plus boxes, and a full-row hover highlight
         SetWindowTheme(_variables, "Explorer", null);
         SendMessageW(_variables, TVM_SETEXTENDEDSTYLE, (nint)TVS_EX_DOUBLEBUFFER, (nint)TVS_EX_DOUBLEBUFFER);
@@ -189,6 +191,8 @@ internal static partial class Program
                 AddWatch();
                 continue;
             }
+            if (msg.message == WM_MOUSEMOVE && msg.hwnd == _variables)
+                OnVariablesMouseMove(msg.lParam);
             // F10 arrives as a system key
             if ((msg.message == WM_KEYDOWN || msg.message == WM_SYSKEYDOWN) && HandleKey((int)msg.wParam))
                 continue;
@@ -253,7 +257,9 @@ internal static partial class Program
                 else if (from == _watchInput)
                     OnWatchInputNotification(Marshal.PtrToStructure<SCNotification>(lParam));
                 else if (from == _variables)
-                    OnVariablesNotification(lParam);
+                    return OnVariablesNotification(lParam);
+                else if (from == _variableColumns)
+                    OnVariableColumnsNotification(lParam);
                 return 0;
             case WM_APP_INVOKE:
                 while (_uiQueue.TryDequeue(out Action? action))
@@ -317,22 +323,23 @@ internal static partial class Program
 
     // the monitor's dpi, 96 at 100% scale. sizes in this file are written for 96
     private static int _dpi = 96;
-    private static IntPtr _monoFont, _guiFont, _headerFont, _treeFont;
+    private static IntPtr _monoFont, _guiFont, _headerFont, _treeFont, _treeBoldFont;
 
     private static int Scale(int pixels) => pixels * _dpi / 96;
 
     // fonts and fixed sizes, for the current monitor
     private static void ApplyDpi()
     {
-        foreach (IntPtr font in new[] { _monoFont, _guiFont, _headerFont, _treeFont })
+        foreach (IntPtr font in new[] { _monoFont, _guiFont, _headerFont, _treeFont, _treeBoldFont })
             DeleteObject(font);
         _monoFont = CreateFontW(-Scale(16), 0, 0, 0, 400, 0, 0, 0, 1, 0, 0, 0, 0, "Consolas");
         _guiFont = CreateFontW(-Scale(12), 0, 0, 0, 400, 0, 0, 0, 1, 0, 0, 0, 0, "Segoe UI");
         _headerFont = CreateFontW(-Scale(12), 0, 0, 0, 600, 0, 0, 0, 1, 0, 0, 0, 0, "Segoe UI");
         _treeFont = CreateFontW(-Scale(14), 0, 0, 0, 400, 0, 0, 0, 1, 0, 0, 0, 0, "Segoe UI");
+        _treeBoldFont = CreateFontW(-Scale(14), 0, 0, 0, 600, 0, 0, 0, 1, 0, 0, 0, 0, "Segoe UI");
         foreach (IntPtr control in new[] { _output, _input })
             SendMessageW(control, WM_SETFONT, _monoFont, 1);
-        foreach (IntPtr control in _toolbar.Append(_status).Append(_fullScreenButton).Append(_uncheckAllButton))
+        foreach (IntPtr control in _toolbar.Append(_status).Append(_fullScreenButton).Append(_uncheckAllButton).Append(_variableColumns))
             SendMessageW(control, WM_SETFONT, _guiFont, 1);
         foreach (IntPtr control in new[] { _outputHeader, _previewHeader, _variablesHeader })
             SendMessageW(control, WM_SETFONT, _headerFont, 1);
@@ -455,7 +462,11 @@ internal static partial class Program
         int label = Scale(48), watchTop = variablesTop + header;
         MoveWindow(_watchLabel, rightX + indent, watchTop, label - indent, input, true);
         MoveWindow(_watchInput, rightX + label, watchTop, rightWidth - label, input, true);
-        MoveWindow(_variables, rightX, watchTop + input + Scale(2), rightWidth, height - watchTop - input - Scale(2), true);
+        // then the column header, then the tree
+        int columnsTop = watchTop + input + Scale(2), columnsHeight = Scale(24);
+        MoveWindow(_variableColumns, rightX, columnsTop, rightWidth, columnsHeight, true);
+        SizeVariableColumns(rightWidth);
+        MoveWindow(_variables, rightX, columnsTop + columnsHeight, rightWidth, height - columnsTop - columnsHeight, true);
 
         _columnsGap = new RECT { left = leftWidth, top = top, right = rightX, bottom = height };
         _editorGap = new RECT { left = 0, top = top + editorHeight, right = leftWidth, bottom = outputTop + header };

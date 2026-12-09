@@ -159,16 +159,15 @@ internal static partial class Program
             if (node is null)
             {
                 // no value: not paused yet, or the reason it failed
-                InsertItem(_watchRoot, error is null ? watch : $"{watch}   ({error})", hasChildren: false,
-                    new VariableNode { Name = watch, IsWatch = true });
+                InsertItem(_watchRoot, watch, hasChildren: false, new VariableNode { Name = watch, IsWatch = true }, value: error ?? "");
                 continue;
             }
             _watchNodes[watch] = node;
             if (node.Debug is { } variable)
-                InsertVariableItem(_watchRoot, ItemText(watch, variable.Value, variable.Type, node.IsImage),
+                InsertVariableItem(_watchRoot, watch, variable.Type ?? "", variable.Value,
                     hasChildren: variable.ChildrenHandle is not null, node, checkable: true);
             else
-                InsertVariableItem(_watchRoot, ItemText(watch, DebugValueFormatter.FormatValue(node.Value), DebugValueFormatter.FormatType(node.Value), node.IsImage),
+                InsertVariableItem(_watchRoot, watch, DebugValueFormatter.FormatType(node.Value), DebugValueFormatter.FormatValue(node.Value),
                     hasChildren: node.Value is IDictionary or (IEnumerable and not string) || LocalImages(node) is not null, node, checkable: true);
         }
         SendMessageW(_variables, TVM_EXPAND, (nint)TVE_EXPAND, _watchRoot);
