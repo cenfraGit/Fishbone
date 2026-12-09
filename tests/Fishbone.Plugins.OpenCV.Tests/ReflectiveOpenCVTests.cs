@@ -19,8 +19,8 @@ public class ReflectiveOpenCVTests
         var config = ConfigWithOpenCV(src);
 
         var env = FishboneProgram.Run("""
-let dst = Mat();
-cv_cvt_color(src, dst, ColorConversionCodes.BGR2GRAY);
+let dst = cv.Mat();
+cv.cvt_color(src, dst, cv.ColorConversionCodes.BGR2GRAY);
 """, config);
 
         var dst = Assert.IsType<Mat>(env.GetValue("dst"));
@@ -38,8 +38,8 @@ cv_cvt_color(src, dst, ColorConversionCodes.BGR2GRAY);
         var config = ConfigWithOpenCV(src);
 
         var env = FishboneProgram.Run("""
-let dst = Mat();
-cv_resize(src, dst, [3, 2]);
+let dst = cv.Mat();
+cv.resize(src, dst, [3, 2]);
 """, config);
 
         var dst = Assert.IsType<Mat>(env.GetValue("dst"));
@@ -50,12 +50,26 @@ cv_resize(src, dst, [3, 2]);
     [Fact]
     public void ReturnValueOperation_FlowsBackToScript()
     {
-        // cv_count_non_zero returns an int directly (no output Mat), proving return-style ops bind too
+        // cv.count_non_zero returns an int directly (no output Mat), proving return-style ops bind too
         using var src = new Mat(rows: 2, cols: 2, type: MatType.CV_8UC1, s: Scalar.All(255));
         var config = ConfigWithOpenCV(src);
 
-        var env = FishboneProgram.Run("let n = cv_count_non_zero(src);", config);
+        var env = FishboneProgram.Run("let n = cv.count_non_zero(src);", config);
 
         Assert.Equal(4, Convert.ToInt32(env.GetValue("n")));
+    }
+
+    [Fact]
+    public void EverythingIsInTheCvNamespace()
+    {
+        var config = new FishboneConfiguration();
+        new OpenCVPlugin().Register(config);
+
+        Assert.All(config.BuiltIns.Keys, name => Assert.StartsWith("cv.", name));
+        var symbols = config.Describe().Symbols.ToDictionary(symbol => symbol.Name, symbol => symbol.Kind);
+        Assert.Equal(FishboneSymbolKind.Namespace, symbols["cv"]);
+        Assert.Equal(FishboneSymbolKind.Type, symbols["cv.Mat"]);
+        Assert.Equal(FishboneSymbolKind.Function, symbols["cv.canny"]);
+        Assert.Equal(FishboneSymbolKind.Type, symbols["cv.ColorConversionCodes"]);
     }
 }
