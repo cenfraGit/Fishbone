@@ -1,5 +1,39 @@
 # Changelog
 
+## 0.1.0-alpha.3
+
+Everything below is measured against 0.1.0-alpha.2. Existing scripts behave the same, except scripts that use the OpenCV plugin, or `round` from the Math plugin on a value ending in .5.
+
+### Breaking: plugins and hosts
+
+- The OpenCV plugin puts everything under `cv`: `cv_canny(...)` is now `cv.canny(...)`, `Mat()` is now `cv.Mat()` and `ColorConversionCodes.BGR2GRAY` is now `cv.ColorConversionCodes.BGR2GRAY`. The old names are gone.
+- The Math plugin's `round` rounds halves away from zero: `round(2.5, 0)` is `3`, where alpha.2 gave `2` (halves went to the even neighbor). Its digits are optional now.
+- `AddBuiltIn` and `AddType` throw `ArgumentException` for a dotted name with a part that isn't an identifier, like `camera.2d`. alpha.2 accepted it, but scripts could never reach it.
+
+### Added
+
+**Hosts**
+- Dotted built-in names: `config.AddBuiltIn("camera.tools.scale", ...)` puts `scale` in the namespace `camera.tools`, and scripts call it by its full name. Namespaces work with member access disabled, are read-only, and a script variable with the same name hides one. A name that is both a namespace and a built-in (`a` and `a.b`) throws `FishboneConfigurationException` at run and in `Describe()`. Completion, signature help and diagnostics follow namespaces.
+- The plugin loader skips subfolders whose name starts with a dot, subfolders holding a `.remove` file, and native DLLs.
+
+**Plugins**
+- `Fishbone.Plugins.Dotnet` puts every public type of the .NET runtime into scripts under its full name, like `System.IO.File.ReadAllText(path)` or `System.Net.Sockets.TcpClient("127.0.0.1", port)`. Generic and nested types are left out. It gives scripts files, network and processes, so only add it where the scripts are trusted.
+- `Fishbone.Plugins.Halcon26111`, the HALCON plugin for HALCON 26.11. The 24.11 plugin stays for existing projects.
+- The Math plugin gained `random(min, max)`, `exp`, `log`, `log10`, `floor`, `ceil`, `sign`, `clamp`, `hypot`, `sin`, `cos`, `tan`, `asin`, `acos`, `atan`, `atan2`, `radians` and `degrees`.
+
+**SpineIDE**
+- **Insert > Manage plugins...** installs, updates and removes `Fishbone.Plugins.*` packages from nuget.org.
+- **Insert > Browse built-ins...** (Ctrl+.) lists every name a script has in scope, with each overload's arguments. While a host's script is attached it lists the host's names.
+- Insert menu with code snippets: variables, lists and dictionaries, if/else, loops, functions, out arguments and try/catch.
+- Find and replace (Ctrl+F, Ctrl+H, F3, Shift+F3), go to line (Ctrl+G), brace highlighting, move lines (Alt+Up/Down), toggle comments (Ctrl+/), and highlighting of other occurrences of the word at the caret. The Edit menu lists them all.
+- The variables view has Name, Type and Value columns.
+- SpineIDE and `fishbone-dap` run on the newest .NET installed (.NET 10 where there is one), still with .NET 8 as the minimum.
+
+### Fixed
+
+- `return`, `break` and `continue` no longer throw exceptions inside the interpreter, which makes them 7 to 12 times faster.
+- Closing a finished debug session no longer waits a second for the host.
+
 ## 0.1.0-alpha.2
 
 This release changes what some existing scripts and hosts do. Everything below is measured against the published 0.1.0-alpha.1. From this release on, syntax follows the [syntax stability rules](README.md#syntax-stability).
