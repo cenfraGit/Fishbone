@@ -29,7 +29,9 @@ internal static partial class Program
         SCI_REPLACETARGET = 2194;
     private const int SCN_STYLENEEDED = 2000, SCN_CHARADDED = 2001, SCN_MODIFIED = 2008, SCN_MARGINCLICK = 2010,
         SCN_DWELLSTART = 2016, SCN_DWELLEND = 2017, STYLE_DEFAULT = 32;
-    private const int IndicatorDiagnostic = 8, AnalysisTimer = 1;
+    private const int IndicatorDiagnostic = 8, IndicatorOccurrence = 9, AnalysisTimer = 1;
+    private const uint SCI_INDICSETUNDER = 2510, SCI_INDICSETALPHA = 2523, SCI_INDICSETOUTLINEALPHA = 2558,
+        SCI_WORDENDPOSITION = 2267, SCI_SETSEARCHFLAGS = 2198, SCI_SEARCHINTARGET = 2197, SCI_GETTARGETEND = 2193;
     private const int SC_FOLDLEVELBASE = 0x400, SC_FOLDLEVELHEADERFLAG = 0x2000;
     private const byte StyleText = 0, StyleComment = 1, StyleKeyword = 2, StyleString = 3, StyleNumber = 4;
     private const int MarkerBreakpoint = 0, MarkerCurrentArrow = 1, MarkerCurrentLine = 2;
@@ -98,6 +100,13 @@ internal static partial class Program
         Sci(SCI_INDICSETSTYLE, IndicatorDiagnostic, 13); // INDIC_SQUIGGLEPIXMAP
         Sci(SCI_INDICSETFORE, IndicatorDiagnostic, 0x0000E0);
         Sci(SCI_SETMOUSEDWELLTIME, 500);
+
+        // the other places the word at the caret shows up get a soft gray box behind the text
+        Sci(SCI_INDICSETSTYLE, IndicatorOccurrence, 8); // INDIC_STRAIGHTBOX
+        Sci(SCI_INDICSETFORE, IndicatorOccurrence, 0x909090);
+        Sci(SCI_INDICSETALPHA, IndicatorOccurrence, 60);
+        Sci(SCI_INDICSETOUTLINEALPHA, IndicatorOccurrence, 0);
+        Sci(SCI_INDICSETUNDER, IndicatorOccurrence, 1);
     }
 
     private static void SetMarginWidths()
@@ -145,6 +154,7 @@ internal static partial class Program
                 break;
             case SCN_UPDATEUI when (notification.updated & 0x3) != 0: // SC_UPDATE_CONTENT | SC_UPDATE_SELECTION
                 UpdateSignatureHelp();
+                HighlightOccurrences();
                 break;
             case SCN_CALLTIPCLICK:
                 CycleOverload((int)notification.position);
@@ -285,6 +295,40 @@ internal static partial class Program
         Sci(SCI_REPLACETARGET, -1, Utf8(toggled));
         Sci(SCI_SETSEL, from, from + Encoding.UTF8.GetByteCount(toggled));
         SetFocus(_editor);
+    }
+
+    // marks everywhere the word at the caret appears, as a whole word, or the selected text when it's
+    // on one line. case matters, like in fishbone
+    private static void HighlightOccurrences()
+    {
+        int length = (int)Sci(SCI_GETTEXTLENGTH);
+        Sci(SCI_SETINDICATORCURRENT, IndicatorOccurrence);
+        Sci(SCI_INDICATORCLEARRANGE, 0, length);
+
+        int start = (int)Sci(SCI_GETSELECTIONSTART), end = (int)Sci(SCI_GETSELECTIONEND);
+        int flags = 4; // SCFIND_MATCHCASE
+        if (start == end)
+        {
+            start = (int)Sci(SCI_WORDSTARTPOSITION, start, 1);
+            end = (int)Sci(SCI_WORDENDPOSITION, end, 1);
+            flags |= 2; // SCFIND_WHOLEWORD
+        }
+        if (start == end || Sci(SCI_LINEFROMPOSITION, start) != Sci(SCI_LINEFROMPOSITION, end))
+            return;
+        byte[] needle = GetEditorBytes()[start..end];
+        if (needle.All(b => b is (byte)' ' or (byte)'\t'))
+            return;
+
+        Sci(SCI_SETSEARCHFLAGS, flags);
+        for (int from = 0; ;)
+        {
+            Sci(SCI_SETTARGETRANGE, from, length);
+            int found = (int)Sci(SCI_SEARCHINTARGET, needle.Length, needle);
+            if (found < 0)
+                break;
+            from = (int)Sci(SCI_GETTARGETEND);
+            Sci(SCI_INDICATORFILLRANGE, found, from - found);
+        }
     }
 
     private static void DedentClosingBrace()
